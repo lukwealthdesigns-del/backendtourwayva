@@ -20,8 +20,8 @@ ROUTERS = Path(__file__).resolve().parents[2] / "app" / "api" / "routers"
 EXPECTED_GATES = {
     "discover.py": {"search_destinations": {"DISCOVER"}},
     "activities.py": {"search_activities": {"ACTIVITIES"}},
-    "hotels.py": {"search_hotels": {"HOTELS"}},
-    "flights.py": {"search_flights": {"FLIGHTS"}},
+    "hotels.py": {"discover_hotels": {"HOTELS"}, "search_hotels": {"HOTELS"}},
+    "flights.py": {"flight_status": {"FLIGHTS"}, "search_flights": {"FLIGHTS"}},
     "weather.py": {"current_weather": {"WEATHER"}, "destination_weather": {"WEATHER"}},
     "attachments.py": {"upload_attachment": {"ATTACHMENTS"}, "confirm_attachment": {"ATTACHMENTS"},
                        "link_attachment_to_trip": {"ATTACHMENTS"}},
@@ -29,14 +29,22 @@ EXPECTED_GATES = {
                    "upload_trip_pdf": {"PDF_EXPORT"}},
     "trip_extras.py": {"export_trip_pdf": {"PDF_EXPORT"}, "add_trip_note": {"PLANNER"}, "add_trip_cost": {"PLANNER"},
                        "calculate_trip_route": {"PLANNER"}},
-    "trips.py": {"create_trip": {"PLANNER"}, "add_trip_item": {"PLANNER"}, "update_trip_item": {"PLANNER"},
+    "trips.py": {"update_trip": {"PLANNER"}, "create_trip": {"PLANNER"}, "add_trip_item": {"PLANNER"}, "update_trip_item": {"PLANNER"},
                  "delete_trip_item": {"PLANNER"}, "restore_trip_version": {"PLANNER"}, "replace_hotel": {"PLANNER"},
                  "add_flight": {"PLANNER"}},
-    "planning.py": {"generate_itinerary": {"PLANNER"}, "update_trip_preferences": {"PLANNER"}},
-    "companion.py": {"create_conversation": {"COMPANION"}, "send_message": {"COMPANION"},
+    "planning.py": {"regenerate_day": {"PLANNER"}, "generate_itinerary": {"PLANNER"}, "update_trip_preferences": {"PLANNER"}},
+    "companion.py": {"speak_message": {"VOICE", "COMPANION"}, "stream_message": {"COMPANION"}, "create_conversation": {"COMPANION"}, "send_message": {"COMPANION"},
                      "send_voice_message": {"COMPANION", "VOICE"}, "confirm_change": {"PLANNER"}},
     "memory.py": {"create_memory": {"MEMORY"}},
     "collaboration.py": {"invite_member": {"COLLABORATION"}},
+    "destinations.py": {"destination_guide": {"DISCOVER"}},
+    "sharing.py": {"create_share_link": {"COLLABORATION"}},
+    # Moments: everything is gated except removing your OWN content (delete_moment, delete_comment), which must always work.
+    "moments.py": {name: {"MOMENTS"} for name in (
+        "sign_upload", "create_moment", "get_feed", "gif_search", "gif_trending", "get_profile", "get_user_moments", "get_followers",
+        "get_following", "follow_user", "unfollow_user", "block_user", "unblock_user", "like_comment", "unlike_comment", "get_moment",
+        "update_moment", "reveal_moment", "like_moment", "unlike_moment", "record_view", "share_moment", "report_moment",
+        "list_comments", "add_comment")},
 }
 # Deliberately unauthenticated: the auth flows themselves and the signature-authenticated webhook.
 PUBLIC_ENDPOINTS = {
@@ -45,7 +53,11 @@ PUBLIC_ENDPOINTS = {
         "reset_password", "google_sign_in", "google_complete", "username_available", "phone_available",
         "detect_region",
     )
-} | {("payments.py", "paystack_webhook")}
+} | {("payments.py", "paystack_webhook")} | {
+    # Guest sessions authenticate by their own header/cookie, a trip shared by link is read-only for anyone, and place photos are image bytes.
+    ("guest.py", "create_guest_session"), ("guest.py", "guest_session_status"), ("guest.py", "update_guest_preferences"),
+    ("sharing.py", "read_public_trip"), ("sharing.py", "report_public_trip"), ("places.py", "place_photo"),
+}
 # Provider-backed endpoints that cost real money per call must be rate limited.
 RATE_LIMITED = {
     "hotels.py": {"search_hotels"}, "flights.py": {"search_flights"}, "activities.py": {"search_activities"},

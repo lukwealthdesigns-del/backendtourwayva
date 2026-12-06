@@ -26,7 +26,7 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
-    imports=("app.workers.broadcast_tasks", "app.workers.planning_tasks", "app.workers.email_tasks",
+    imports=("app.workers.moments_tasks", "app.workers.broadcast_tasks", "app.workers.planning_tasks", "app.workers.email_tasks",
              "app.workers.attachment_tasks", "app.workers.rag_tasks",
              "app.workers.maintenance_tasks"),
 )

@@ -29,6 +29,7 @@ BEAT_SCHEDULE = {
     "daily-metrics": {"task": "analytics.daily_metrics", "schedule": crontab(hour=0, minute=40)},
     "currency-warm": {"task": "cache.warm_currency", "schedule": crontab(hour="*/6", minute=25)},
     "guest-cleanup": {"task": "guest.cleanup", "schedule": crontab(minute="*/30")},
+    "moments-sweep": {"task": "moments.sweep_pending", "schedule": crontab(minute="*/2")},   # retries safety checks that could not run
 }
 celery_app.conf.beat_schedule = BEAT_SCHEDULE
 

@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     CLOUDINARY_API_SECRET: str = ""
     CLOUDINARY_AVATAR_FOLDER: str = "tourwayva/avatars"
     CLOUDINARY_DESTINATION_FOLDER: str = "tourwayva/destinations"
+    CLOUDINARY_MOMENTS_FOLDER: str = "tourwayva/moments"
 
     # --- Brevo ---
     BREVO_API_KEY: str = ""
@@ -144,6 +145,24 @@ class Settings(BaseSettings):
         if self.PLANNING_EXECUTION in ("inline", "background", "task"):
             return self.PLANNING_EXECUTION
         return "background" if self.ENVIRONMENT in ("staging", "production") else "task"
+
+    # --- Moments (short videos and photos) ---
+    MOMENTS_MAX_VIDEO_SECONDS: int = 90
+    MOMENTS_MAX_VIDEO_MB: int = 120
+    MOMENTS_MAX_IMAGE_MB: int = 15
+    MOMENTS_MAX_MEDIA_PER_POST: int = 10
+    MOMENTS_MAX_VOICE_COMMENT_SECONDS: int = 60
+    MOMENTS_FRAME_SAMPLES: int = 5                  # frames pulled from a video for the safety check
+    # Safety filtering. Provider "openai" uses the free omni-moderation model (text + images); "off" is for tests only
+    # and means NOTHING is auto-published (everything waits for a human), so it can never silently let content through.
+    MOMENTS_SAFETY_PROVIDER: str = "openai"
+    MOMENTS_SAFETY_MODEL: str = "omni-moderation-latest"
+    MOMENTS_SEXUAL_BLOCK_AT: float = 0.35           # >= this sexual score: blocked, never shown
+    MOMENTS_GRAPHIC_SENSITIVE_AT: float = 0.30      # >= this graphic-violence score (accidents, injuries): blurred behind a warning
+    MOMENTS_GRAPHIC_BLOCK_AT: float = 0.92          # extreme gore: blocked outright
+    GIPHY_API_KEY: str = ""                         # GIF search in comments; empty disables GIF comments
+    MOMENTS_FEED_CANDIDATES: int = 300              # recent posts scored per "For you" request
+    MOMENTS_FEED_WINDOW_DAYS: int = 21
 
     # --- Row-Level Security (Master Prompt §5, §64) ---
     # Off by default: turning this on is meaningful only once the app connects as a

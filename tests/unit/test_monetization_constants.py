@@ -5,7 +5,7 @@ def test_feature_flag_matches_blueprint_list_exactly():
     expected = {
         "DISCOVER", "PLANNER", "COMPANION", "VOICE", "ATTACHMENTS", "MEMORY",
         "HOTELS", "FLIGHTS", "ACTIVITIES", "WEATHER", "LIVE_TRAVEL", "PDF_EXPORT",
-        "COLLABORATION", "PREMIUM_AI",
+        "COLLABORATION", "PREMIUM_AI", "MOMENTS",
     }
     actual = {f.value for f in FeatureFlag}
     assert actual == expected

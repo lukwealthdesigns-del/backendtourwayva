@@ -1,5 +1,21 @@
 # Changelog
 
+## Moments (phase 2): posts, safety filtering, feed, likes, comments, follows
+
+Migration `0031_moments`. Full notes: `docs/MOMENTS.md`.
+
+- **New:** `app/db/models/moment.py` (moments, media, likes, comments, comment likes, follows, blocks, views, interests, reports),
+  `app/modules/moments/` (`safety_policy`, `ranking`, `media`, `schemas`, `service`), `app/api/routers/moments.py` (28 endpoints),
+  `app/providers/moderation/openai_safety.py`, `app/providers/gif/giphy_provider.py`, `app/providers/media/cloudinary_assets.py`,
+  `app/workers/moments_tasks.py` (+ a 2-minute beat sweeper), moderator endpoints `GET /admin/moderation/moments` and
+  `POST /admin/moderation/moments/{id}/resolve`.
+- **Feature flag `MOMENTS`** (free tier; the migration also adds it to every existing plan, because a plan's flag list replaces the free floor).
+  Everything is gated except deleting your own post or comment.
+- **Safety:** unchecked media is never published; sexual content and extreme gore are blocked, accidents and injuries are blurred behind a
+  warning, borderline cases wait for a moderator, three reporters auto-hold a post.
+- **Tests:** `tests/unit/test_moments_pure.py`; the feature-gating spec now lists Moments and also the share-link, guest and several
+  destination/companion/trip/hotel/flight/planning endpoints that were gated but missing from the spec (the suite listed them as failures).
+
 ## Long trips: layered planning, plan limits, growth mode
 
 Migration `0028_planning_policy_and_outline` (table `planning_policy`, column `trips.planning_outline`).

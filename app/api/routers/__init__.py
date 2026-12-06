@@ -13,6 +13,7 @@ from app.api.routers.entitlements import router as entitlements_router
 from app.api.routers.flights import router as flights_router
 from app.api.routers.guest import router as guest_router
 from app.api.routers.moderation import router as moderation_router
+from app.api.routers.moments import router as moments_router
 from app.api.routers.sharing import public_router as public_sharing_router, router as sharing_router
 from app.api.routers.hotels import router as hotels_router
 from app.api.routers.images import router as images_router
@@ -42,6 +43,7 @@ api_v1_router.include_router(guest_router)
 api_v1_router.include_router(sharing_router)
 api_v1_router.include_router(public_sharing_router)
 api_v1_router.include_router(moderation_router)
+api_v1_router.include_router(moments_router)
 api_v1_router.include_router(users_router)
 api_v1_router.include_router(uploads_router)
 api_v1_router.include_router(attachments_router)

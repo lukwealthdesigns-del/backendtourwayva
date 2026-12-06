@@ -164,6 +164,7 @@ class FeatureFlag(str, Enum):
     PDF_EXPORT = "PDF_EXPORT"
     COLLABORATION = "COLLABORATION"
     PREMIUM_AI = "PREMIUM_AI"
+    MOMENTS = "MOMENTS"            # short videos/photos feed: post, like, comment, follow
 
 
 # Flags available even with no plan, no subscription, and no trial —
@@ -172,7 +173,7 @@ class FeatureFlag(str, Enum):
 # hotels/flights/activities search, and premium AI require a plan or
 # trial. Tune this list as the product's actual free tier is decided.
 FREE_TIER_DEFAULT_FLAGS: frozenset[FeatureFlag] = frozenset(
-    {FeatureFlag.DISCOVER, FeatureFlag.PLANNER, FeatureFlag.WEATHER}
+    {FeatureFlag.DISCOVER, FeatureFlag.PLANNER, FeatureFlag.WEATHER, FeatureFlag.MOMENTS}
 )
 
 

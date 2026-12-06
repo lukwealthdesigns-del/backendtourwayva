@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+Visibility = Literal["public", "followers", "private"]
+
+
+class SignUploadRequest(BaseModel):
+    kind: Literal["image", "video", "audio"]
+
+
+class SignedUpload(BaseModel):
+    upload_url: str
+    api_key: str
+    cloud_name: str
+    resource_type: str
+    public_id: str
+    allowed_formats: str
+    timestamp: int
+    signature: str
+    max_bytes: int
+    max_seconds: Optional[int] = None
+
+
+class MediaRef(BaseModel):
+    """What Cloudinary returned after the browser uploaded the file. Sizes and durations sent here are NOT trusted: the server re-reads them."""
+    public_id: str = Field(min_length=10, max_length=255)
+    kind: Literal["image", "video"]
+    version: Optional[int] = None
+    signature: Optional[str] = Field(default=None, max_length=128)
+
+
+class CreateMomentRequest(BaseModel):
+    caption: Optional[str] = Field(default=None, max_length=2200)
+    media: list[MediaRef] = Field(min_length=1, max_length=10)
+    place_name: Optional[str] = Field(default=None, max_length=160)
+    destination: Optional[str] = Field(default=None, max_length=160)
+    country_code: Optional[str] = Field(default=None, min_length=2, max_length=2)
+    trip_id: Optional[uuid.UUID] = None
+    language: Optional[str] = Field(default=None, max_length=10)
+    visibility: Visibility = "public"
+    allow_comments: bool = True
+
+    @field_validator("country_code")
+    @classmethod
+    def _upper(cls, v):
+        return v.upper() if v else v
+
+
+class UpdateMomentRequest(BaseModel):
+    caption: Optional[str] = Field(default=None, max_length=2200)
+    visibility: Optional[Visibility] = None
+    allow_comments: Optional[bool] = None
+    place_name: Optional[str] = Field(default=None, max_length=160)
+
+
+class ViewRequest(BaseModel):
+    watched_ms: int = Field(ge=0, le=3_600_000)
+    completed: bool = False
+
+
+class AuthorOut(BaseModel):
+    id: uuid.UUID
+    username: str
+    display_name: str
+    avatar_url: Optional[str] = None
+    is_following: bool = False
+
+
+class MediaOut(BaseModel):
+    kind: str
+    width: Optional[int] = None
+    height: Optional[int] = None
+    duration_s: Optional[float] = None
+    url: Optional[str] = None          # withheld (null) while a sensitive item is still hidden
+    hls_url: Optional[str] = None
+    poster_url: Optional[str] = None
+    thumb_url: Optional[str] = None
+
+
+class MomentOut(BaseModel):
+    id: uuid.UUID
+    author: AuthorOut
+    caption: Optional[str] = None
+    hashtags: list[str] = []
+    place_name: Optional[str] = None
+    destination: Optional[str] = None
+    country_code: Optional[str] = None
+    media: list[MediaOut] = []
+    visibility: str
+    status: Optional[str] = None       # only shown to the author
+    sensitive: bool = False
+    sensitive_labels: list[str] = []
+    allow_comments: bool = True
+    like_count: int = 0
+    comment_count: int = 0
+    view_count: int = 0
+    share_count: int = 0
+    liked_by_me: bool = False
+    is_mine: bool = False
+    published_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class MomentPage(BaseModel):
+    items: list[MomentOut]
+    next_cursor: Optional[str] = None
+
+
+class CommentCreate(BaseModel):
+    kind: Literal["text", "voice", "gif"] = "text"
+    body: Optional[str] = Field(default=None, max_length=1000)
+    audio_public_id: Optional[str] = Field(default=None, max_length=255)
+    gif_id: Optional[str] = Field(default=None, max_length=64)
+    gif_url: Optional[str] = Field(default=None, max_length=500)
+    parent_id: Optional[uuid.UUID] = None
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    moment_id: uuid.UUID
+    parent_id: Optional[uuid.UUID] = None
+    author: AuthorOut
+    kind: str
+    body: Optional[str] = None
+    audio_url: Optional[str] = None
+    audio_duration_s: Optional[float] = None
+    gif_url: Optional[str] = None
+    like_count: int = 0
+    reply_count: int = 0
+    liked_by_me: bool = False
+    is_mine: bool = False
+    created_at: datetime
+
+
+class CommentPage(BaseModel):
+    items: list[CommentOut]
+    next_cursor: Optional[str] = None
+
+
+class ProfileOut(BaseModel):
+    user: AuthorOut
+    followers: int
+    following: int
+    moments: int
+    likes: int
+    is_me: bool
+    is_blocked: bool = False
+
+
+class UserPage(BaseModel):
+    items: list[AuthorOut]
+    next_cursor: Optional[str] = None
+
+
+class ReportRequest(BaseModel):
+    reason: Literal["sexual", "violence", "hate", "spam", "self_harm", "misleading", "other"]
+    details: Optional[str] = Field(default=None, max_length=500)
+    comment_id: Optional[uuid.UUID] = None
+
+
+class GifItem(BaseModel):
+    id: str
+    title: str = ""
+    url: str
+    preview_url: str
+    width: int = 0
+    height: int = 0
+
+
+class GifResults(BaseModel):
+    items: list[GifItem]
+
+
+class HeldMomentItem(BaseModel):
+    id: uuid.UUID
+    author: AuthorOut
+    caption: Optional[str] = None
+    status: str
+    labels: list[str] = []
+    escalated: bool = False
+    open_reports: int = 0
+    preview_urls: list[str] = []
+    created_at: datetime
+
+
+class HeldMomentPage(BaseModel):
+    items: list[HeldMomentItem]
+    total: int
+
+
+class ResolveMomentRequest(BaseModel):
+    action: Literal["approve", "remove"]
+    note: Optional[str] = Field(default=None, max_length=500)

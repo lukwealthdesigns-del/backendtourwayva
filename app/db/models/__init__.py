@@ -39,6 +39,18 @@ from app.db.models.monetization import (  # noqa: F401
     TrialConfig,
     UserTrial,
 )
+from app.db.models.moment import (  # noqa: F401
+    Moment,
+    MomentComment,
+    MomentCommentLike,
+    MomentInterest,
+    MomentLike,
+    MomentMedia,
+    MomentReport,
+    MomentView,
+    UserBlock,
+    UserFollow,
+)
 from app.db.models.notification import EmailLog, Notification, NotificationPreference  # noqa: F401
 from app.db.models.otp import OTPCode  # noqa: F401
 from app.db.models.pending_change import PendingItineraryChange  # noqa: F401
