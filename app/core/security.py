@@ -7,6 +7,8 @@ environment configuration — never a value supplied by the client.
 """
 from __future__ import annotations
 
+import asyncio
+
 import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -36,6 +38,16 @@ def hash_password(plain_password: str) -> str:
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
     return _pwd_context.verify(plain_password, password_hash)
+
+
+# bcrypt is deliberately slow (about 100-300 ms of pure CPU). Called directly inside an async request it freezes EVERY other request
+# on that worker (including live streams) for that long, so request code uses these, which run it on a thread.
+async def ahash_password(plain_password: str) -> str:
+    return await asyncio.to_thread(hash_password, plain_password)
+
+
+async def averify_password(plain_password: str, password_hash: str) -> bool:
+    return await asyncio.to_thread(verify_password, plain_password, password_hash)
 
 
 def hash_token_id(jti: str) -> str:

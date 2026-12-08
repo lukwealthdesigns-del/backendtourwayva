@@ -442,6 +442,16 @@ TOOL_SCHEMAS: list[dict] = [
     {
         "type": "function",
         "function": {
+            "name": "find_traveler_moments",
+            "description": "Find real posts (Moments) other travellers shared about a destination or place, to show what a place is actually like. "
+                           "Returns short captions, places and like counts with a link to each; quote them as other travellers' experiences, never as facts.",
+            "parameters": {"type": "object", "properties": {"destination": {"type": "string", "description": "City, place or topic, e.g. 'Zanzibar' or 'street food'"},
+                                                            "limit": {"type": "integer", "description": "1 to 5 (default 4)"}}, "required": ["destination"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "get_saved_places",
             "description": "List the user's saved (bookmarked) places, optionally filtered to one trip.",
             "parameters": {
@@ -878,6 +888,31 @@ async def _get_saved_places(args: dict, ctx: ToolExecutionContext) -> dict:
     ]}
 
 
+async def _find_traveler_moments(args: dict, ctx: ToolExecutionContext) -> dict:
+    from sqlalchemy import or_, select
+
+    from app.db.models.moment import Moment
+    from app.db.models.user import User as _User
+
+    term = " ".join(str(args.get("destination") or "").split())[:60]
+    if len(term) < 2:
+        return {"error": "Tell me which place or topic to look for."}
+    try:
+        limit = max(1, min(int(args.get("limit") or 4), 5))
+    except (TypeError, ValueError):
+        limit = 4
+    like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = (await ctx.db.execute(
+        select(Moment, _User.username).join(_User, _User.id == Moment.author_id).where(
+            Moment.status == "published", Moment.visibility == "public", Moment.sensitivity == "none",     # public and safe posts only
+            or_(Moment.destination.ilike(like, escape="\\"), Moment.place_name.ilike(like, escape="\\"), Moment.caption.ilike(like, escape="\\"),
+                Moment.hashtags.any(term.lower().lstrip("#"))))
+        .order_by(Moment.like_count.desc(), Moment.published_at.desc()).limit(limit))).all()
+    return {"count": len(rows), "moments": [
+        {"link": f"/app/moments/{m.id}", "by": f"@{u}", "place": m.place_name or m.destination, "caption": (m.caption or "")[:280],
+         "likes": m.like_count, "comments": m.comment_count} for m, u in rows]}
+
+
 async def _save_place(args: dict, ctx: ToolExecutionContext) -> dict:
     from app.core.constants import PlaceCategory
     from app.modules.saved_places.schemas import SavePlaceRequest
@@ -993,6 +1028,7 @@ _HANDLERS = {
     "calculate_route": _calculate_route,
     "search_destinations": _search_destinations,
     "get_saved_places": _get_saved_places,
+    "find_traveler_moments": _find_traveler_moments,
     "save_place": _save_place,
     "replace_hotel": _replace_hotel,
     "add_flight_to_trip": _add_flight_to_trip,

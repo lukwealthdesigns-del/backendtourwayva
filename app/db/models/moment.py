@@ -69,6 +69,7 @@ class MomentMedia(UUIDPKMixin, TimestampMixin, Base):
     height: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     duration_s: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     bytes_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    edits: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)     # non-destructive edits: filter, trim, mute, cover frame (applied when the media is delivered)
 
 
 class MomentLike(UUIDPKMixin, Base):

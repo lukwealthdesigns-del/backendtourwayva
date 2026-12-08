@@ -27,6 +27,9 @@ async def lifespan(_: FastAPI):
     """Start-up: bring the RBAC catalog in the database in step with the code
     (idempotent, safe under concurrent replicas). A failure is logged, not fatal:
     the migrations already seeded the catalog, so the API can still serve."""
+    if settings.is_production and settings.TRUSTED_PROXY_HOPS == 0:
+        logger.warning("trusted_proxy_hops_is_0_in_production", hint="Behind a load balancer every visitor shares one IP, so per-IP limits (guest sessions, sign-up, login) "
+                       "will lock real users out. Set TRUSTED_PROXY_HOPS to the number of proxies in front of the app.")
     try:
         from app.db.session import AsyncSessionLocal
         from app.modules.admin.rbac_sync import sync_rbac_catalog
@@ -54,13 +57,15 @@ app = FastAPI(
 _DEV_CORS_ORIGINS = ["http://localhost:3000", "http://localhost:5173", "https://tourwayva.vercel.app"]
 _cors_origins = settings.BACKEND_CORS_ORIGINS or _DEV_CORS_ORIGINS
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials="*" not in _cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.middleware("http")
+async def convert_unhandled_errors(request: Request, call_next):
+    """Innermost middleware: turns an unexpected exception into the normal JSON 500 *inside* the CORS layer. Starlette's own 500 handler
+    sits outside every middleware, so without this a server error reaches the browser with no CORS headers and shows up there as an
+    unreadable network error instead of our error message."""
+    try:
+        return await call_next(request)
+    except Exception as exc:  # noqa: BLE001
+        return await unhandled_exception_handler(request, exc)
 
 
 @app.middleware("http")
@@ -106,7 +111,7 @@ async def record_api_usage(request: Request, call_next):
             from app.db.session import AsyncSessionLocal
             from app.repositories.provider_usage_repository import ProviderUsageRepository
 
-            user_id = getattr(getattr(request.state, "user", None), "id", None)
+            user_id = getattr(request.state, "user_id", None)   # set by get_current_user
             async with AsyncSessionLocal() as db:
                 await ProviderUsageRepository(db).record_api_call(
                     user_id=user_id, method=request.method, path=path, status_code=response.status_code,
@@ -132,6 +137,17 @@ async def add_security_headers(request: Request, call_next):
     if settings.is_production:
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return response
+
+
+# Added LAST so it is the OUTERMOST layer: every response, including the 413 above and error replies, carries the CORS headers.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials="*" not in _cors_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["ETag", "X-Request-ID"],   # the browser may read these (translation caching, support requests)
+)
 
 
 @app.exception_handler(AppError)

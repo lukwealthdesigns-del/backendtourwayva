@@ -165,3 +165,22 @@ def test_only_giphys_own_hosts_are_accepted_for_gif_comments():
     assert not is_giphy_url("http://media.giphy.com/x.gif")
     assert not is_giphy_url("https://evil.com/giphy.com/x.gif")
     assert not is_giphy_url("https://giphy.com.evil.com/x.gif")
+
+
+# ---------------------------------------------------------------- non-destructive edits
+def test_edits_keep_only_valid_values():
+    assert md.clean_edits("video", {"filter": "nope", "trim": [5, 2]}, 30) is None
+    e = md.clean_edits("video", {"filter": "sepia", "trim": [2, 12], "mute": True, "cover_s": 5}, 30)
+    assert e == {"filter": "sepia", "trim": [2.0, 12.0], "mute": True, "cover_s": 5.0}
+    assert "cover_s" not in md.clean_edits("video", {"filter": "mono", "trim": [2, 12], "cover_s": 20}, 30)   # cover must be inside the trim
+    assert md.clean_edits("image", {"filter": "vivid", "trim": [1, 3], "mute": True}, None) == {"filter": "vivid"}  # images only take filters
+    assert md.clean_edits("video", {"trim": [0, 30]}, 30) is None                                              # trimming nothing is not an edit
+
+
+def test_edits_change_delivery_urls_but_never_the_original():
+    e = {"filter": "noir", "trim": [2.0, 12.0], "mute": True, "cover_s": 5.0}
+    mp4 = md.video_mp4_url("c", "p", edits=e)
+    assert "so_2.0,eo_12.0,ac_none" in mp4 and "e_grayscale" in mp4 and mp4.index("so_2.0") < mp4.index("w_720")
+    assert "so_5.0" in md.video_poster_url("c", "p", edits=e) and "eo_" not in md.video_poster_url("c", "p", edits=e)
+    assert md.edited_duration(30, e) == 10.0 and md.edited_duration(30, None) == 30
+    assert md.image_url("c", "p") == md.image_url("c", "p", edits=None)

@@ -1,5 +1,19 @@
 # Changelog
 
+## Phases 3-8 (backend): notifications and edits, Companion voice, interface translations, hardening
+
+Migrations `0032_moment_edits_notifs`, `0033_ui_translations`.
+
+- **Moments:** non-destructive media edits (filter, trim, mute, cover), notifications for likes, comments, follows and moderation outcomes.
+- **Companion:** learned-profile digest in the prompt (`modules/companion/profile_digest.py`), voice-style replies in the language spoken, tool
+  `find_traveler_moments`, and `POST /companion/conversations/{id}/voice/stream` (speech in, text and sentence-by-sentence audio out). See `docs/COMPANION_VOICE.md`.
+- **Interface translations:** `GET /i18n/{language}` (public, allowlisted, cached) and admin endpoints under `/admin/i18n` (`content:manage`); Celery task `i18n.translate`.
+  See `docs/INTERFACE_TRANSLATIONS.md`.
+- **Hardening:** RLS user id is now set with `set_config(...)` (`SET LOCAL` cannot take a bind parameter); bcrypt runs on a thread (`ahash_password`, `averify_password`);
+  CORS is the outermost middleware and unexpected errors are converted to JSON inside it (browsers no longer see CORS errors instead of 500s); usage logging records the user;
+  a startup warning when `TRUSTED_PROXY_HOPS` is 0 in production; Celery acks late with time limits and result expiry; Dockerfile runs unprivileged with a health check and workers;
+  `runtime.txt` aligned to Python 3.12; a generated `.env.example` and a CI workflow; the stray `maps copy.py`, `flights copy/` and two duplicate test files were deleted.
+
 ## Moments (phase 2): posts, safety filtering, feed, likes, comments, follows
 
 Migration `0031_moments`. Full notes: `docs/MOMENTS.md`.

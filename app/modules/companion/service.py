@@ -110,6 +110,7 @@ class CompanionService:
     async def send_message(
         self, *, conversation: Conversation, user: User, content: str, defer_post_turn: bool = False,
         emit: Optional[Callable[[dict], Awaitable[None]]] = None, client_context: Optional[dict] = None,
+        voice: bool = False, spoken_language: Optional[str] = None,
     ) -> Message:
         """Runs one turn and returns the saved reply. With `defer_post_turn=True` the (LLM-backed) summarization and
         memory extraction are NOT run here: the caller runs `post_turn()` after responding, so the user is not kept
@@ -136,7 +137,7 @@ class CompanionService:
             {"role": "assistant" if m.role == MessageRole.ASSISTANT else "user", "content": m.content} for m in history
         ])
 
-        ports = self._build_ports(conversation, user, emit, client_context)
+        ports = self._build_ports(conversation, user, emit, client_context, voice=voice, spoken_language=spoken_language)
         state = await self._runner(
             build_companion_spec(ports),
             # `has_trip` lets the graph skip the classification model call for an ordinary trip-less question.
@@ -191,7 +192,7 @@ class CompanionService:
     # ------------------------------------------------------------------
     def _build_ports(
         self, conversation: Conversation, user: User, emit: Optional[Callable[[dict], Awaitable[None]]] = None,
-        client_context: Optional[dict] = None,
+        client_context: Optional[dict] = None, voice: bool = False, spoken_language: Optional[str] = None,
     ) -> CompanionPorts:
         ctx = ToolExecutionContext(db=self.db, user=user, conversation_id=conversation.id, llm=self.llm)
         self._collected = ctx.collected   # read by send_message after the graph finishes
@@ -243,9 +244,11 @@ class CompanionService:
                 logger.warning("companion_snapshot_trips_failed", error=str(exc))
                 trips = []
             snapshot = format_user_snapshot(user, client=client_context, trips=trips)
+            behavior = await self._learned_profile(user, trips) if intent in USES_PERSONALIZATION else ""
             return assemble_system_prompt(
                 intent, summary=conversation.summary, trip_context=trip_context,
                 preferences=preferences, memories=memories, language=user.language, user_snapshot=snapshot,
+                behavior=behavior, voice=voice, spoken_language=spoken_language,
             )
 
         return CompanionPorts(
@@ -253,6 +256,38 @@ class CompanionService:
             build_system_prompt=build_system_prompt, tool_schemas=TOOL_SCHEMAS,
             llm_stream=llm_stream if emit is not None else None,
         )
+
+    async def _learned_profile(self, user: User, trips: list) -> str:
+        """What the person has DONE: past trips and how they usually travel, what they engage with on Moments, what they have saved.
+        Best effort: any failure just means the Companion answers without it."""
+        try:
+            from datetime import date as _date
+
+            from sqlalchemy import func, select
+
+            from app.db.models.moment import MomentInterest, UserFollow
+            from app.modules.companion.profile_digest import build_behavior_digest
+            from app.modules.moments import ranking as rk
+
+            now = datetime.now(timezone.utc)
+            rows = (await self.db.execute(select(MomentInterest).where(MomentInterest.user_id == user.id).order_by(MomentInterest.weight.desc()).limit(60))).scalars().all()
+            weighted = [(r.kind, r.key, rk.decayed(r.weight, r.updated_at, now)) for r in rows]
+            tags = [k for kind, k, w in sorted(weighted, key=lambda x: -x[2]) if kind == "tag" and w > 0.8][:6]
+            dests = [k.title() for kind, k, w in sorted(weighted, key=lambda x: -x[2]) if kind == "destination" and w > 0.8][:5]
+            following = (await self.db.execute(select(func.count()).select_from(UserFollow).where(UserFollow.follower_id == user.id))).scalar_one()
+            saved_count, saved_cats = 0, []
+            try:
+                from app.modules.saved_places.service import SavedPlaceService
+
+                saved = await SavedPlaceService(self.db).list_for_user(user.id)
+                saved_count, saved_cats = len(saved), [p.category.value for p in saved[:200]]
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("companion_saved_places_digest_failed", error=str(exc))
+            return build_behavior_digest(trips=trips, today=_date.today(), tags=tags, destinations=dests, saved_count=saved_count,
+                                         saved_categories=saved_cats, following=int(following or 0))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("companion_learned_profile_failed", error=str(exc))
+            return ""
 
     async def _has_feature(self, user: User, flag: FeatureFlag) -> bool:
         from app.modules.entitlements.service import EntitlementService

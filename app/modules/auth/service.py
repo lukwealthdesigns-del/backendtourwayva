@@ -58,9 +58,9 @@ from app.core.security import (
     create_google_signup_token,
     create_refresh_token,
     decode_token,
-    hash_password,
+    ahash_password,
+    averify_password,
     hash_token_id,
-    verify_password,
 )
 from app.db.models.session import UserSession
 from app.db.models.user import User
@@ -130,7 +130,7 @@ class AuthService:
             phone_number_e164=parsed_phone.e164,
             phone_country_code=parsed_phone.country_calling_code,
             phone_region_code=parsed_phone.region_code,
-            password_hash=hash_password(payload.password),
+            password_hash=await ahash_password(payload.password),
             auth_provider=AuthProvider.EMAIL,
             status=UserStatus.PENDING,
             is_active=False,
@@ -239,7 +239,7 @@ class AuthService:
         account_key = user.email.lower() if user is not None else None
         if account_key and account_key != lockout_key and await is_login_locked_out(account_key):
             raise RateLimitedError("Too many failed login attempts. Please wait 15 minutes and try again, or reset your password.")
-        if user is None or user.password_hash is None or not verify_password(password, user.password_hash):
+        if user is None or user.password_hash is None or not await averify_password(password, user.password_hash):
             await record_failed_login(lockout_key)
             if account_key and account_key != lockout_key:
                 await record_failed_login(account_key)
@@ -307,7 +307,7 @@ class AuthService:
             user_id=user.id, purpose=OTPPurpose.PASSWORD_RESET, submitted_code=otp_code
         )
 
-        user.password_hash = hash_password(new_password)
+        user.password_hash = await ahash_password(new_password)
         # Whoever held the old password (or a stolen session) must be
         # signed out everywhere once the password is reset.
         await self._revoke_all_sessions(user, reason="password_reset")
@@ -334,12 +334,12 @@ class AuthService:
                 "This account signs in with Google and has no password yet. "
                 "Use 'Forgot password' to set one."
             )
-        if not verify_password(current_password, user.password_hash):
+        if not await averify_password(current_password, user.password_hash):
             raise ForbiddenError("Current password is incorrect.")
-        if verify_password(new_password, user.password_hash):
+        if await averify_password(new_password, user.password_hash):
             raise ValidationAppError("New password must be different from the current password.")
 
-        user.password_hash = hash_password(new_password)
+        user.password_hash = await ahash_password(new_password)
         await self._revoke_all_sessions(user, reason="password_changed")
         await self.user_repo.save(user)
         await self.db.commit()

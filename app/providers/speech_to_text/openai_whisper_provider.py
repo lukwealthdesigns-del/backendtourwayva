@@ -31,18 +31,24 @@ _TRANSCRIPTION_URL = "https://api.openai.com/v1/audio/transcriptions"
 
 class OpenAIWhisperProvider(SpeechToTextProvider):
     async def transcribe(self, audio_bytes: bytes, content_type: str, filename: str) -> str:
+        text, _language = await self.transcribe_detailed(audio_bytes, content_type, filename)
+        return text
+
+    async def transcribe_detailed(self, audio_bytes: bytes, content_type: str, filename: str) -> tuple[str, str]:
+        """(text, language) where language is the name Whisper detected, e.g. "french". Whisper covers about 100 languages (it does not cover Igbo)."""
         if not settings.OPENAI_API_KEY:
             raise ProviderUnavailableError("Voice transcription provider is not configured.")
 
         headers = {"Authorization": f"Bearer {settings.OPENAI_API_KEY}"}
         files = {"file": (filename, audio_bytes, content_type)}
-        data = {"model": "whisper-1"}
+        data = {"model": "whisper-1", "response_format": "verbose_json"}
 
-        async def attempt() -> str:
+        async def attempt() -> tuple[str, str]:
             async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(_TRANSCRIPTION_URL, headers=headers, files=files, data=data)
                 resp.raise_for_status()
-                return resp.json().get("text", "").strip()
+                body = resp.json()
+                return (body.get("text") or "").strip(), (body.get("language") or "").strip().lower()
 
         try:
             # Uploading audio bytes again on retry is fine (no side effect on OpenAI's end);

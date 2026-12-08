@@ -23,9 +23,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.constants import AuditResult
+from app.core.constants import AuditResult, NotificationType
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ProviderUnavailableError, ValidationAppError
 from app.core.logging import get_logger
+from app.db.models.notification import Notification
 from app.db.models.moment import (
     Moment, MomentComment, MomentCommentLike, MomentInterest, MomentLike, MomentMedia, MomentReport, MomentView, UserBlock, UserFollow,
 )
@@ -80,6 +81,22 @@ def _author(user: User, is_following: bool = False) -> AuthorOut:
 class MomentsService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    # ------------------------------------------------------------------ notifications (best effort: never break the action that caused them)
+    async def _notify(self, user_id: uuid.UUID, kind: NotificationType, title: str, body: str, link: str, *, group: bool = False) -> None:
+        from app.modules.notifications.service import NotificationService
+
+        try:
+            if group:   # many likes on one moment collapse into one unread notification whose text is updated
+                existing = (await self.db.execute(select(Notification).where(
+                    Notification.user_id == user_id, Notification.notification_type == kind, Notification.link == link, Notification.read_at.is_(None)).limit(1))).scalar_one_or_none()
+                if existing is not None:
+                    existing.body = body
+                    await self.db.commit()
+                    return
+            await NotificationService(self.db).notify(user_id=user_id, notification_type=kind, title=title, body=body, link=link)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("moment_notification_failed", error=str(exc))
 
     # ------------------------------------------------------------------ uploads
     def sign_upload(self, user: User, kind: str) -> SignedUpload:
@@ -150,8 +167,11 @@ class MomentsService:
         self.db.add(moment)
         await self.db.flush()
         for i, (ref, info) in enumerate(zip(p.media, verified)):
+            edits = md.clean_edits(ref.kind, ref.edits.model_dump() if ref.edits else None, info.get("duration"))
+            if ref.kind == "video":
+                moment.duration_s = md.edited_duration(info.get("duration"), edits)
             self.db.add(MomentMedia(moment_id=moment.id, position=i, kind=ref.kind, public_id=info["public_id"], version=info.get("version"),
-                                    width=info.get("width"), height=info.get("height"), duration_s=info.get("duration"), bytes_size=info.get("bytes")))
+                                    width=info.get("width"), height=info.get("height"), duration_s=info.get("duration"), bytes_size=info.get("bytes"), edits=edits))
         await self.db.commit()
         await self._dispatch_moderation(moment.id)
         await self.db.refresh(moment)
@@ -202,6 +222,9 @@ class MomentsService:
         await self.db.commit()
         if verdict.escalate:
             logger.warning("moment_escalated_for_review", moment_id=str(m.id), labels=list(verdict.labels))
+        if status in ("held", "removed"):
+            body = "Your moment is being reviewed and is not visible yet." if status == "held" else "Your moment could not be published because it does not meet our community guidelines."
+            await self._notify(m.author_id, NotificationType.MOMENT_REVIEW, "About your moment", body, f"/app/moments/{m.id}")
         return m
 
     async def pending_ids(self, older_than_s: int = 120, limit: int = 100) -> list[uuid.UUID]:
@@ -272,12 +295,12 @@ class MomentsService:
     def _media_out(item: MomentMedia, hidden: bool) -> MediaOut:
         c = settings.CLOUDINARY_CLOUD_NAME
         if item.kind == "image":
-            return MediaOut(kind="image", width=item.width, height=item.height, url=None if hidden else md.image_url(c, item.public_id, version=item.version),
-                            thumb_url=md.image_url(c, item.public_id, width=480, blur=hidden, version=item.version))
-        poster = md.video_poster_url(c, item.public_id, at_s=0.5, blur=hidden, version=item.version)
-        return MediaOut(kind="video", width=item.width, height=item.height, duration_s=item.duration_s,
-                        url=None if hidden else md.video_mp4_url(c, item.public_id, version=item.version),
-                        hls_url=None if hidden else md.video_hls_url(c, item.public_id, version=item.version), poster_url=poster, thumb_url=poster)
+            return MediaOut(kind="image", width=item.width, height=item.height, url=None if hidden else md.image_url(c, item.public_id, version=item.version, edits=item.edits),
+                            thumb_url=md.image_url(c, item.public_id, width=480, blur=hidden, version=item.version, edits=item.edits))
+        poster = md.video_poster_url(c, item.public_id, at_s=0.5, blur=hidden, version=item.version, edits=item.edits)
+        return MediaOut(kind="video", width=item.width, height=item.height, duration_s=md.edited_duration(item.duration_s, item.edits),
+                        url=None if hidden else md.video_mp4_url(c, item.public_id, version=item.version, edits=item.edits),
+                        hls_url=None if hidden else md.video_hls_url(c, item.public_id, version=item.version, edits=item.edits), poster_url=poster, thumb_url=poster)
 
     async def feed(self, viewer: User, *, tab: str, limit: int, cursor: Optional[str], exclude: list[uuid.UUID]) -> MomentPage:
         if tab == "following":
@@ -353,6 +376,10 @@ class MomentsService:
                 await self._bump(user.id, m, "like")
         await self.db.commit()
         await self.db.refresh(m)
+        if res.rowcount and m.author_id != user.id:
+            others = max(0, m.like_count - 1)
+            who = user.first_name if not others else f"{user.first_name} and {others} other{'s' if others > 1 else ''}"
+            await self._notify(m.author_id, NotificationType.MOMENT_LIKE, "New like", f"{who} liked your moment", f"/app/moments/{m.id}", group=True)
         return (await self._serialize([m], user))[0]
 
     async def unlike(self, user: User, moment_id: uuid.UUID) -> MomentOut:
@@ -453,6 +480,11 @@ class MomentsService:
             await self._bump(user.id, m, "comment")
         await self.db.commit()
         await self.db.refresh(comment)
+        snippet = {"text": f": “{(comment.body or '')[:80]}”", "voice": " sent a voice comment", "gif": " sent a GIF"}[comment.kind]
+        if m.author_id != user.id:
+            await self._notify(m.author_id, NotificationType.MOMENT_COMMENT, "New comment", f"{user.first_name} commented{snippet}" if comment.kind == "text" else f"{user.first_name}{snippet}", f"/app/moments/{m.id}")
+        if parent is not None and parent.user_id not in (user.id, m.author_id):
+            await self._notify(parent.user_id, NotificationType.MOMENT_COMMENT, "New reply", f"{user.first_name} replied to your comment", f"/app/moments/{m.id}")
         return (await self._comment_out([comment], user))[0]
 
     async def _text_status(self, text: str) -> str:
@@ -511,6 +543,8 @@ class MomentsService:
         if res.rowcount:
             await self._bump_author(user.id, target_id, "follow")
         await self.db.commit()
+        if res.rowcount:
+            await self._notify(target_id, NotificationType.NEW_FOLLOWER, "New follower", f"{user.first_name} started following you", f"/app/moments/u/{user.id}", group=True)
         return await self.profile(user, target_id)
 
     async def unfollow(self, user: User, target_id: uuid.UUID) -> ProfileOut:
@@ -631,3 +665,6 @@ class MomentsService:
         await AdminService(self.db).log(admin_user_id=actor_id, action=f"moderation.moment_{action}", target_type="moment", target_id=str(m.id),
                                         result=AuditResult.SUCCESS, reason=note, metadata={"author_id": str(m.author_id)}, ip_address=ip)
         await self.db.commit()
+        await self._notify(m.author_id, NotificationType.MOMENT_REVIEW, "About your moment",
+                           "Your moment was reviewed and is now live." if action == "approve" else "Your moment was reviewed and could not be published because it does not meet our community guidelines.",
+                           f"/app/moments/{m.id}")

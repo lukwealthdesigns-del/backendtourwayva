@@ -236,6 +236,10 @@ class NotificationType(str, Enum):
     SUBSCRIPTION_EVENT = "subscription_event"
     SECURITY_ALERT = "security_alert"
     SYSTEM_ANNOUNCEMENT = "system_announcement"
+    MOMENT_LIKE = "moment_like"
+    MOMENT_COMMENT = "moment_comment"
+    NEW_FOLLOWER = "new_follower"
+    MOMENT_REVIEW = "moment_review"
 
 
 class NotificationChannel(str, Enum):

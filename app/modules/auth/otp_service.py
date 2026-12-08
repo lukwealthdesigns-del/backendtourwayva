@@ -30,7 +30,7 @@ from app.core.exceptions import (
     OTPMaxAttemptsError,
     RateLimitedError,
 )
-from app.core.security import hash_password, verify_password
+from app.core.security import ahash_password, averify_password
 from app.db.models.otp import OTPCode
 from app.providers.email.factory import get_email_provider
 from app.providers.email.interface import EmailProvider
@@ -83,7 +83,7 @@ class OTPService:
         otp = OTPCode(
             user_id=user_id,
             purpose=purpose,
-            code_hash=hash_password(code),
+            code_hash=await ahash_password(code),
             destination=email,
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRY_MINUTES),
             attempts=0,
@@ -111,7 +111,7 @@ class OTPService:
         if otp.attempts >= settings.OTP_MAX_ATTEMPTS:
             raise OTPMaxAttemptsError("Too many incorrect attempts. Please request a new code.")
 
-        if not verify_password(submitted_code, otp.code_hash):
+        if not await averify_password(submitted_code, otp.code_hash):
             otp.attempts += 1
             limit_reached = otp.attempts >= settings.OTP_MAX_ATTEMPTS
             if limit_reached:

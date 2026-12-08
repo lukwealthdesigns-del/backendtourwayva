@@ -22,6 +22,6 @@ async def set_rls_user(db: AsyncSession, user_id: uuid.UUID) -> None:
     if not settings.RLS_ENFORCE:
         return
     try:
-        await db.execute(text("SET LOCAL app.user_id = :uid"), {"uid": str(user_id)})
+        await db.execute(text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user_id)})   # SET LOCAL cannot take a bind parameter
     except Exception as exc:  # noqa: BLE001 - never fail a request over defense-in-depth plumbing
         logger.warning("rls_session_setup_failed", error=str(exc))

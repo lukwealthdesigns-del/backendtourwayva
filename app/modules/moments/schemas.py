@@ -26,12 +26,21 @@ class SignedUpload(BaseModel):
     max_seconds: Optional[int] = None
 
 
+class MediaEdits(BaseModel):
+    """Non-destructive edits, applied when the media is delivered: the original upload is never changed."""
+    filter: Literal["none", "vivid", "warm", "cool", "fade", "mono", "noir", "sepia"] = "none"
+    trim: Optional[list[float]] = Field(default=None, min_length=2, max_length=2)      # [start_s, end_s] of a video
+    mute: bool = False
+    cover_s: Optional[float] = Field(default=None, ge=0)                                  # which second of a video is the cover image
+
+
 class MediaRef(BaseModel):
     """What Cloudinary returned after the browser uploaded the file. Sizes and durations sent here are NOT trusted: the server re-reads them."""
     public_id: str = Field(min_length=10, max_length=255)
     kind: Literal["image", "video"]
     version: Optional[int] = None
     signature: Optional[str] = Field(default=None, max_length=128)
+    edits: Optional[MediaEdits] = None
 
 
 class CreateMomentRequest(BaseModel):

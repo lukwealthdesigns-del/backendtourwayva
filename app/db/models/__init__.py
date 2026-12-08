@@ -51,6 +51,7 @@ from app.db.models.moment import (  # noqa: F401
     UserBlock,
     UserFollow,
 )
+from app.db.models.ui_translation import UiTranslation, UiTranslationSource  # noqa: F401
 from app.db.models.notification import EmailLog, Notification, NotificationPreference  # noqa: F401
 from app.db.models.otp import OTPCode  # noqa: F401
 from app.db.models.pending_change import PendingItineraryChange  # noqa: F401

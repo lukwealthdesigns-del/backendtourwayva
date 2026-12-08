@@ -154,6 +154,9 @@ def assemble_system_prompt(
     memories: str = "",
     language: Optional[str] = None,
     user_snapshot: str = "",
+    behavior: str = "",
+    voice: bool = False,
+    spoken_language: Optional[str] = None,
 ) -> str:
     sections = [BASE_SYSTEM_PROMPT]
     guidance = INTENT_GUIDANCE.get(intent)
@@ -161,6 +164,14 @@ def assemble_system_prompt(
         sections.append(guidance)
     if language and language.lower() not in ("en", "en-us", "en-gb"):
         sections.append(f"Reply in the user's language (code: {language}) unless they write in another one.")
+    if spoken_language:                       # voice: the language the person actually spoke wins over the account language
+        from app.modules.companion.profile_digest import reply_language_note
+
+        sections.append(reply_language_note(spoken_language))
+    if voice:
+        from app.modules.companion.profile_digest import VOICE_STYLE
+
+        sections.append(VOICE_STYLE)
     if user_snapshot:
         sections.append(user_snapshot)
     if summary:
@@ -169,6 +180,8 @@ def assemble_system_prompt(
         sections.append(trip_context)
     if preferences:
         sections.append(f"Stated preferences of this user: {preferences}")
+    if behavior:
+        sections.append(behavior)
     if memories:
         sections.append(f"Known about this user:\n{memories}")
     return "\n\n".join(sections)

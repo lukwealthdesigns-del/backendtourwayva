@@ -164,6 +164,10 @@ class Settings(BaseSettings):
     MOMENTS_FEED_CANDIDATES: int = 300              # recent posts scored per "For you" request
     MOMENTS_FEED_WINDOW_DAYS: int = 21
 
+    # --- Interface translations (languages beyond the bundled ones) ---
+    I18N_MAX_GENERATIONS_PER_DAY: int = 30          # hard cap on new languages translated per UTC day (each costs model tokens); 0 turns generation off
+    I18N_BATCH_KEYS: int = 60                       # strings sent to the model per request
+
     # --- Row-Level Security (Master Prompt §5, §64) ---
     # Off by default: turning this on is meaningful only once the app connects as a
     # non-superuser Postgres role (migration 0021's policies are non-breaking either way).

@@ -26,7 +26,15 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
-    imports=("app.workers.moments_tasks", "app.workers.broadcast_tasks", "app.workers.planning_tasks", "app.workers.email_tasks",
+    # Reliability: a task is acknowledged only AFTER it finishes (so a crashed worker's job is redelivered, not lost), one job is
+    # prefetched at a time (long AI jobs do not queue behind each other on one worker), nothing runs forever, and stored results expire.
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+    task_soft_time_limit=1000,
+    task_time_limit=1200,
+    result_expires=3600,
+    imports=("app.workers.moments_tasks", "app.workers.i18n_tasks", "app.workers.broadcast_tasks", "app.workers.planning_tasks", "app.workers.email_tasks",
              "app.workers.attachment_tasks", "app.workers.rag_tasks",
              "app.workers.maintenance_tasks"),
 )

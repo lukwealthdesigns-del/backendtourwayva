@@ -41,6 +41,7 @@ async def get_client_ip(request: Request) -> str | None:
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
@@ -85,6 +86,7 @@ async def get_current_user(
     from app.db.rls import set_rls_user
 
     await set_rls_user(db, user.id)
+    request.state.user_id = user.id        # read by the api_usage middleware
     return user
 
 
@@ -99,7 +101,7 @@ async def get_current_user_or_guest(
     bearer tokens only, so a guest session can never reach account-only features. A bearer token always wins over a
     guest header. The guest token's validity (exists, active, not expired) is checked here on every request."""
     if credentials is not None:
-        return await get_current_user(credentials, db)
+        return await get_current_user(request, credentials, db)
     token = request.headers.get(GUEST_SESSION_HEADER)
     if not token:
         raise UnauthorizedError("Authentication required.")

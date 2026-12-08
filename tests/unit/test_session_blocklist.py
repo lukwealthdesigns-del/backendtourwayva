@@ -94,7 +94,7 @@ def test_get_current_user_rejects_a_blocklisted_session_without_querying_the_db(
     monkeypatch.setattr(dependencies_module, "UserRepository", _ExplodingUserRepo)
 
     with pytest.raises(UnauthorizedError):
-        _run(dependencies_module.get_current_user(credentials=_FakeCredentials(), db=object()))
+        _run(dependencies_module.get_current_user(request=__import__("types").SimpleNamespace(state=__import__("types").SimpleNamespace()), credentials=_FakeCredentials(), db=object()))
 
 
 def test_get_current_user_allows_a_non_blocklisted_session_through_to_the_db(monkeypatch, fake_redis):
@@ -120,7 +120,7 @@ def test_get_current_user_allows_a_non_blocklisted_session_through_to_the_db(mon
     )
     monkeypatch.setattr(dependencies_module, "UserRepository", _FakeUserRepo)
 
-    result = _run(dependencies_module.get_current_user(credentials=_FakeCredentials(), db=object()))
+    result = _run(dependencies_module.get_current_user(request=__import__("types").SimpleNamespace(state=__import__("types").SimpleNamespace()), credentials=_FakeCredentials(), db=object()))
     assert result.id == user_id
 
 

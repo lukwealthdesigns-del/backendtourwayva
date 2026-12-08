@@ -51,3 +51,9 @@ Moderators use `GET /admin/moderation/moments` and `POST /admin/moderation/momen
 * Using people's posts to train the Companion needs explicit, revocable opt-in consent and a legal basis; it is not wired in and should not be
   enabled until that exists (the cookie-consent system is for cookies, not for this).
 * Row-Level Security does not cover the Moments tables (public content with its own visibility rules in the service).
+
+## Added after the first drop
+* Non-destructive edits: each media item can carry `edits` (`filter`, `trim`, `mute`, `cover_s`); they are applied by Cloudinary when the media is delivered, so
+  the original upload is never changed (migration `0032`).
+* Notifications: likes (grouped into one unread notification), comments and replies, new followers, and moderation outcomes (held, removed, approved).
+* The Companion can quote real traveller posts (`find_traveler_moments`); see `docs/COMPANION_VOICE.md`.

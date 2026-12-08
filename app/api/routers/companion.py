@@ -283,3 +283,82 @@ async def send_voice_message(
         content_type=file.content_type or "audio/mpeg", filename=file.filename or "voice.mp3",
     )
     return VoiceMessageResponse(transcript=transcript, reply=MessageResponse.model_validate(reply))
+
+
+_VOICE_MIMES = {"audio/mpeg", "audio/mp4", "audio/wav", "audio/webm", "audio/ogg", "audio/x-m4a"}
+_VOICE_MAX_MB = 25
+
+
+@router.post(
+    "/conversations/{conversation_id}/voice/stream",
+    dependencies=[Depends(require_feature(FeatureFlag.COMPANION)), Depends(require_feature(FeatureFlag.VOICE)),
+                  Depends(rate_limit(bucket="companion:voice", max_requests=10, window_seconds=60, per="user"))],
+    responses={200: {"content": {"text/event-stream": {}}, "description": "Server-Sent Events: transcript, status, delta, reset, audio, audio_error, done, error."}},
+)
+async def stream_voice_turn_endpoint(
+    conversation_id: uuid.UUID, file: UploadFile = File(...), current_user: User = Depends(get_current_user),
+):
+    """Voice to voice. Upload what the person said; get back, as Server-Sent Events, the transcript (with the language they spoke), the reply as it is
+    written, and the reply as AUDIO chunks (base64 MP3, one per sentence, in order) so speech starts after the first sentence rather than the whole reply.
+
+    Events: `transcript` {text, language} - `status` - `delta` {text} - `reset` {} (drop the text and audio so far) - `audio` {index, mime, b64, text}
+    - `audio_error` {} (one chunk could not be spoken; show its text) - `done` {message} - `error` {error_code, message}. Raw audio is never stored.
+    The reply is in the language the person spoke. Whisper does not support every language (for example Igbo): then the transcript may be poor."""
+    from app.core.exceptions import ValidationAppError
+    from app.modules.companion.speech_service import plain_speech
+    from app.modules.companion.voice_stream import stream_voice_turn
+    from app.providers.speech_to_text.openai_whisper_provider import OpenAIWhisperProvider
+    from app.providers.text_to_speech.openai_tts_provider import OpenAITTSProvider
+    from app.core.config import settings
+    from app.repositories.user_repository import UserRepository
+
+    content_type = (file.content_type or "audio/webm").split(";")[0].strip().lower()
+    if content_type not in _VOICE_MIMES:
+        raise ValidationAppError(f"Unsupported audio format '{content_type}'.")
+    audio = await file.read(_VOICE_MAX_MB * 1024 * 1024 + 1)
+    if len(audio) > _VOICE_MAX_MB * 1024 * 1024:
+        raise ValidationAppError(f"Audio exceeds the {_VOICE_MAX_MB}MB size limit.")
+    filename = file.filename or "voice.webm"
+    user_id = current_user.id
+    holder: dict = {}
+    stt, tts = OpenAIWhisperProvider(), OpenAITTSProvider()
+
+    async def transcribe():
+        text, language = await stt.transcribe_detailed(audio, content_type, filename)
+        if not text:
+            raise ValidationAppError("Could not understand the audio. Please try again or type your message.")
+        return text, language
+
+    async def run_turn(text: str, language, emit):
+        async with AsyncSessionLocal() as session:
+            service = CompanionService(session)
+            user = await UserRepository(session).get_by_id(user_id)
+            conversation = await service.get_owned_conversation(conversation_id=conversation_id, user_id=user_id)
+            reply = await service.send_message(conversation=conversation, user=user, content=text, defer_post_turn=True, emit=emit,
+                                               voice=True, spoken_language=language or None)
+            holder["reply"], holder["text"] = reply.content, text
+            return MessageResponse.model_validate(reply).model_dump(mode="json")
+
+    async def events():
+        yield _sse("status", {"phase": "listening"})
+        async for ev in stream_voice_turn(transcribe=transcribe, run_turn=run_turn, synthesize=tts.synthesize,
+                                          to_speech_text=lambda sentence: plain_speech(sentence, settings.TTS_MAX_CHARS), keepalive_s=_KEEPALIVE_SECONDS):
+            kind = ev.pop("type")
+            if kind == "keepalive":
+                yield ": keepalive\n\n"
+            elif kind == "error":
+                exc = ev.get("exc")
+                if isinstance(exc, AppError):
+                    yield _sse("error", {"error_code": exc.error_code, "message": exc.message, "details": exc.details})
+                else:
+                    logger.exception("companion_voice_stream_failed", exc_info=exc)
+                    yield _sse("error", {"error_code": "internal_error", "message": "Something went wrong. Please try again."})
+            else:
+                yield _sse(kind, ev)
+
+    async def after_stream() -> None:
+        if "reply" in holder:
+            await _post_turn(conversation_id, user_id, holder["text"], holder["reply"])
+
+    return StreamingResponse(events(), media_type="text/event-stream", background=BackgroundTask(after_stream),
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"})

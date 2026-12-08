@@ -34,7 +34,7 @@ EXPECTED_GATES = {
                  "add_flight": {"PLANNER"}},
     "planning.py": {"regenerate_day": {"PLANNER"}, "generate_itinerary": {"PLANNER"}, "update_trip_preferences": {"PLANNER"}},
     "companion.py": {"speak_message": {"VOICE", "COMPANION"}, "stream_message": {"COMPANION"}, "create_conversation": {"COMPANION"}, "send_message": {"COMPANION"},
-                     "send_voice_message": {"COMPANION", "VOICE"}, "confirm_change": {"PLANNER"}},
+                     "send_voice_message": {"COMPANION", "VOICE"}, "stream_voice_turn_endpoint": {"COMPANION", "VOICE"}, "confirm_change": {"PLANNER"}},
     "memory.py": {"create_memory": {"MEMORY"}},
     "collaboration.py": {"invite_member": {"COLLABORATION"}},
     "destinations.py": {"destination_guide": {"DISCOVER"}},
@@ -57,6 +57,8 @@ PUBLIC_ENDPOINTS = {
     # Guest sessions authenticate by their own header/cookie, a trip shared by link is read-only for anyone, and place photos are image bytes.
     ("guest.py", "create_guest_session"), ("guest.py", "guest_session_status"), ("guest.py", "update_guest_preferences"),
     ("sharing.py", "read_public_trip"), ("sharing.py", "report_public_trip"), ("places.py", "place_photo"),
+    ("i18n.py", "get_ui_translation"),      # the language picker runs before an account exists; the endpoint only serves an allowlisted language and is rate limited
+
 }
 # Provider-backed endpoints that cost real money per call must be rate limited.
 RATE_LIMITED = {
@@ -136,7 +138,7 @@ def test_companion_tools_that_use_a_paid_feature_declare_it():
     assert set(TOOL_FEATURES) <= set(_HANDLERS)
     # every tool that reaches a feature-gated REST capability, and every write-capable tool, needs its feature
     for tool, flag in {"search_hotels": "HOTELS", "search_flights": "FLIGHTS", "search_activities": "ACTIVITIES",
-                       "get_weather": "WEATHER", "search_destinations": "DISCOVER", "get_my_memories": "MEMORY"}.items():
+                       "get_weather": "WEATHER", "search_destinations": "DISCOVER", "get_my_memories": "MEMORY", "find_traveler_moments": "MOMENTS"}.items():
         assert TOOL_FEATURES[tool].value == flag
     for tool in INTENT_TOOLS[Intent.ITINERARY_EDIT]:
         if tool.startswith("propose_") or tool == "create_trip_version":
