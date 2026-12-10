@@ -14,8 +14,13 @@ from app.modules.notifications.schemas import (
     NotificationPreferencesResponse,
     NotificationPreferencesUpdateRequest,
     NotificationResponse,
+    PushConfigResponse,
+    PushSubscribeRequest,
+    PushUnsubscribeRequest,
 )
+from app.core.config import settings
 from app.modules.notifications.service import NotificationService
+from app.services.web_push_service import push_enabled, send_to_user
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
@@ -78,6 +83,43 @@ async def mark_notification_read(
     return NotificationResponse.model_validate(notification)
 
 
+# --- Web push (banner notifications on this device). Declared before the "/{notification_id}" routes on purpose. ---
+
+@router.get("/push/config", response_model=PushConfigResponse)
+async def push_config(current_user: User = Depends(get_current_user)):
+    """Whether banner notifications are available, and the public key the browser subscribes with."""
+    on = push_enabled()
+    return PushConfigResponse(enabled=on, public_key=settings.VAPID_PUBLIC_KEY if on else None)
+
+
+@router.post("/push/subscribe", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(rate_limit(bucket="notifications:push-subscribe", max_requests=20, window_seconds=300, per="user"))])
+async def push_subscribe(
+    payload: PushSubscribeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await NotificationService(db).save_push_subscription(
+        user_id=current_user.id, endpoint=payload.endpoint, p256dh=payload.keys.p256dh, auth=payload.keys.auth, user_agent=payload.user_agent,
+    )
+
+
+@router.post("/push/unsubscribe", status_code=status.HTTP_204_NO_CONTENT)
+async def push_unsubscribe(
+    payload: PushUnsubscribeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await NotificationService(db).remove_push_subscription(user_id=current_user.id, endpoint=payload.endpoint)
+
+
+@router.post("/push/test", dependencies=[Depends(rate_limit(bucket="notifications:push-test", max_requests=5, window_seconds=300, per="user"))])
+async def push_test(current_user: User = Depends(get_current_user)):
+    """Sends a sample banner to this person's devices so they can see it works. Returns how many devices received it."""
+    delivered = await send_to_user(current_user.id, title="TourWayva", body="Notifications are on. You'll see likes, follows, messages and trip reminders here.", link="/app/notifications", tag="test", kind="test")
+    return {"delivered": delivered}
+
+
 @router.get("/preferences", response_model=NotificationPreferencesResponse)
 async def get_preferences(
     current_user: User = Depends(get_current_user),
@@ -94,6 +136,6 @@ async def update_preferences(
     db: AsyncSession = Depends(get_db),
 ):
     prefs = await NotificationService(db).update_preferences(
-        user_id=current_user.id, email_enabled=payload.email_enabled, in_app_enabled=payload.in_app_enabled
+        user_id=current_user.id, email_enabled=payload.email_enabled, in_app_enabled=payload.in_app_enabled, push_enabled=payload.push_enabled,
     )
     return NotificationPreferencesResponse.model_validate(prefs)

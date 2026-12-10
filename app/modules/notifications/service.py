@@ -5,7 +5,7 @@ NotificationService (Master Blueprint §46-47).
 notification — it checks the recipient's NotificationPreference
 (creating a default all-enabled row lazily if none exists) and sends
 email only if enabled there, in addition to always writing the in-app
-Notification row when in_app_enabled. Called from:
+Notification row when in_app_enabled. Every notification also goes out as a web-push banner (services/web_push_service.py) when the person has turned that on. Called from:
   - InvitationService (trip invitation received)
   - PendingChangeService (itinerary change proposed / decided)
   - CommentService (new comment, to the trip owner)
@@ -80,7 +80,25 @@ class NotificationService:
                 "kind": "notification", "id": str(notification.id), "type": getattr(notification_type, "value", str(notification_type)),
                 "title": title, "body": body, "link": link,
             })
+            # ...and as a banner on the devices that turned notifications on, even with the app closed (never raises).
+            if getattr(prefs, "push_enabled", True):
+                from app.services.web_push_service import send_to_user
+
+                await send_to_user(
+                    user_id, title=title, body=body, link=link,
+                    tag=getattr(notification_type, "value", str(notification_type)), kind=getattr(notification_type, "value", "notification"),
+                )
         return notification
+
+    async def push_banner(self, user_id: uuid.UUID, notification_type: NotificationType, title: str, body: str, link: Optional[str] = None) -> None:
+        """Send ONLY the banner (no new in-app row): used when an existing grouped notification was updated, so the person still gets a banner each time."""
+        prefs = await self._get_or_create_preferences(user_id)
+        if not getattr(prefs, "push_enabled", True):
+            return
+        from app.services.web_push_service import send_to_user
+
+        value = getattr(notification_type, "value", str(notification_type))
+        await send_to_user(user_id, title=title, body=body, link=link, tag=f"{value}:{link or ''}", kind=value)
 
     async def list_my_notifications(self, user_id: uuid.UUID, *, unread_only: bool = False):
         return await self.repo.list_for_user(user_id, unread_only=unread_only)
@@ -115,17 +133,47 @@ class NotificationService:
         await self.db.commit()
         return removed
 
+    # --- Web push devices ---
+
+    async def save_push_subscription(self, *, user_id: uuid.UUID, endpoint: str, p256dh: str, auth: str, user_agent: Optional[str]) -> None:
+        """Register (or re-register) this device. The endpoint is unique: if it was registered by someone else on the same browser
+        (shared device), it now belongs to the person who just turned notifications on, so the previous person stops receiving them."""
+        from sqlalchemy import select
+
+        from app.db.models.push_subscription import PushSubscription
+
+        row = (await self.db.execute(select(PushSubscription).where(PushSubscription.endpoint == endpoint))).scalar_one_or_none()
+        if row is None:
+            self.db.add(PushSubscription(user_id=user_id, endpoint=endpoint, p256dh=p256dh, auth=auth, user_agent=(user_agent or "")[:300] or None))
+        else:
+            row.user_id, row.p256dh, row.auth, row.failure_count = user_id, p256dh, auth, 0
+            if user_agent:
+                row.user_agent = user_agent[:300]
+        # Turning notifications on for a device also turns the person's push switch on.
+        prefs = await self._get_or_create_preferences(user_id)
+        prefs.push_enabled = True
+        await self.db.commit()
+
+    async def remove_push_subscription(self, *, user_id: uuid.UUID, endpoint: str) -> None:
+        from sqlalchemy import delete
+
+        from app.db.models.push_subscription import PushSubscription
+
+        await self.db.execute(delete(PushSubscription).where(PushSubscription.endpoint == endpoint, PushSubscription.user_id == user_id))
+        await self.db.commit()
+
     async def get_preferences(self, user_id: uuid.UUID) -> NotificationPreference:
         prefs = await self._get_or_create_preferences(user_id)
         await self.db.commit()
         return prefs
 
     async def update_preferences(
-        self, *, user_id: uuid.UUID, email_enabled: bool, in_app_enabled: bool
+        self, *, user_id: uuid.UUID, email_enabled: bool, in_app_enabled: bool, push_enabled: bool = True
     ) -> NotificationPreference:
         prefs = await self._get_or_create_preferences(user_id)
         prefs.email_enabled = email_enabled
         prefs.in_app_enabled = in_app_enabled
+        prefs.push_enabled = push_enabled
         await self.repo.save_preferences(prefs)
         await self.db.commit()
         return prefs

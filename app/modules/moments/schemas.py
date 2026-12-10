@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Visibility = Literal["public", "followers", "private"]
 
@@ -45,8 +45,10 @@ class MediaRef(BaseModel):
 
 class CreateMomentRequest(BaseModel):
     caption: Optional[str] = Field(default=None, max_length=2200)
-    media: list[MediaRef] = Field(min_length=1, max_length=10)
+    media: list[MediaRef] = Field(default_factory=list, max_length=10)      # may be empty: a post can be words only
     place_name: Optional[str] = Field(default=None, max_length=160)
+    place_lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    place_lng: Optional[float] = Field(default=None, ge=-180, le=180)
     destination: Optional[str] = Field(default=None, max_length=160)
     country_code: Optional[str] = Field(default=None, min_length=2, max_length=2)
     trip_id: Optional[uuid.UUID] = None
@@ -58,6 +60,12 @@ class CreateMomentRequest(BaseModel):
     @classmethod
     def _upper(cls, v):
         return v.upper() if v else v
+
+    @model_validator(mode="after")
+    def _something_to_post(self):
+        if not self.media and not (self.caption or "").strip():
+            raise ValueError("Add some words, a photo or a video.")
+        return self
 
 
 class UpdateMomentRequest(BaseModel):
@@ -97,6 +105,9 @@ class MomentOut(BaseModel):
     caption: Optional[str] = None
     hashtags: list[str] = []
     place_name: Optional[str] = None
+    place_lat: Optional[float] = None
+    place_lng: Optional[float] = None
+    language: Optional[str] = None
     destination: Optional[str] = None
     country_code: Optional[str] = None
     media: list[MediaOut] = []
@@ -110,6 +121,7 @@ class MomentOut(BaseModel):
     view_count: int = 0
     share_count: int = 0
     liked_by_me: bool = False
+    favorited_by_me: bool = False
     is_mine: bool = False
     published_at: Optional[datetime] = None
     created_at: datetime
@@ -157,6 +169,7 @@ class ProfileOut(BaseModel):
     following: int
     moments: int
     likes: int
+    visitors: int = 0           # different people who have looked at this profile
     is_me: bool
     is_blocked: bool = False
 
@@ -205,3 +218,27 @@ class HeldMomentPage(BaseModel):
 class ResolveMomentRequest(BaseModel):
     action: Literal["approve", "remove"]
     note: Optional[str] = Field(default=None, max_length=500)
+
+
+class TranslateRequest(BaseModel):
+    target: str = Field(min_length=2, max_length=10, description="Language code to translate into, e.g. 'fr'.")
+
+
+class TranslationOut(BaseModel):
+    text: str
+    source_language: Optional[str] = None
+    target_language: str
+    translated: bool = True          # False when the post is already in the requested language
+
+
+class PublicMomentOut(BaseModel):
+    """What anyone may see of a PUBLISHED, public, non-sensitive moment without signing in: enough for a link preview and a landing page."""
+    id: uuid.UUID
+    caption: Optional[str] = None
+    author_name: str
+    username: str
+    avatar_url: Optional[str] = None
+    place_name: Optional[str] = None
+    image_url: Optional[str] = None
+    is_video: bool = False
+    like_count: int = 0

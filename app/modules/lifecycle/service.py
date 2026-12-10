@@ -63,12 +63,66 @@ class LifecycleService:
         self.notifications = notifications or NotificationService(db, email_provider=direct_email_provider(db))
         self._now = now
 
+    async def remind_upcoming_trips(self) -> int:
+        """"Your trip to X starts tomorrow / in a week": one notification (and so one banner) per person per milestone, sent in the person's
+        own morning. Idempotent: a milestone is recorded by its link (`/app/trips/<id>?reminder=<n>d`), so the hourly run never repeats it.
+        Goes to the owner and every member of a planned trip."""
+        from datetime import date as _date
+        from zoneinfo import ZoneInfo
+
+        from sqlalchemy import or_, select
+
+        from app.core.constants import TripStatus
+        from app.db.models.notification import Notification
+        from app.db.models.trip import Trip, TripMember
+        from app.db.models.user import User
+
+        days = tuple(settings.TRIP_REMINDER_DAYS)
+        if not days:
+            return 0
+        now = self._now()
+        today = now.date()
+        window_end = today + timedelta(days=max(days) + 1)
+        trips = (await self.db.execute(
+            select(Trip).where(Trip.status == TripStatus.PLANNED, Trip.start_date >= today - timedelta(days=1), Trip.start_date <= window_end).limit(BATCH_SIZE * 5)
+        )).scalars().all()
+        sent = 0
+        for trip in trips:
+            member_ids = (await self.db.execute(select(TripMember.user_id).where(TripMember.trip_id == trip.id))).scalars().all()
+            for uid in {trip.owner_id, *member_ids}:
+                user = await self.db.get(User, uid)
+                if user is None or not user.is_active:
+                    continue
+                try:
+                    local = now.astimezone(ZoneInfo(user.timezone)) if user.timezone else now
+                except Exception:  # noqa: BLE001 - unknown tz name: use UTC
+                    local = now
+                if not 9 <= local.hour < 20:   # a trip reminder is for the daytime, not 01:00
+                    continue
+                left = (trip.start_date - local.date()).days
+                if left not in days:
+                    continue
+                link = f"/app/trips/{trip.id}?reminder={left}d"
+                already = (await self.db.execute(select(Notification.id).where(
+                    Notification.user_id == uid, Notification.notification_type == NotificationType.TRIP_REMINDER, Notification.link == link).limit(1))).first()
+                if already:
+                    continue
+                when = "tomorrow" if left == 1 else f"in {left} days"
+                await self.notifications.notify(
+                    user_id=uid, notification_type=NotificationType.TRIP_REMINDER,
+                    title=f"Your trip to {trip.destination} starts {when}",
+                    body="Check your itinerary, bookings and the weather before you go.", link=link,
+                )
+                sent += 1
+        return sent
+
     async def run(self) -> dict[str, int]:
         counts = {
             "subscriptions_expired": await self.expire_subscriptions(),
             "trial_reminders": await self.remind_trials(),
             "trials_ended": await self.notify_ended_trials(),
             "subscription_reminders": await self.remind_subscriptions(),
+            "trip_reminders": await self.remind_upcoming_trips(),
         }
         if any(counts.values()):
             logger.info("lifecycle_run", **counts)

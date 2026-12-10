@@ -50,9 +50,11 @@ from app.db.models.moment import (  # noqa: F401
     MomentView,
     UserBlock,
     UserFollow,
+    MomentFavorite, ProfileVisit,
 )
 from app.db.models.ui_translation import UiTranslation, UiTranslationSource  # noqa: F401
 from app.db.models.notification import EmailLog, Notification, NotificationPreference  # noqa: F401
+from app.db.models.push_subscription import PushSubscription  # noqa: F401
 from app.db.models.otp import OTPCode  # noqa: F401
 from app.db.models.pending_change import PendingItineraryChange  # noqa: F401
 from app.db.models.provider_cache import CurrencyRateCacheEntry, GeocodeCacheEntry  # noqa: F401

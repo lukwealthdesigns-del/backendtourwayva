@@ -194,6 +194,14 @@ class UsernameAvailabilityResponse(BaseModel):
     reason: Optional[str] = None
 
 
+class EmailAvailabilityResponse(BaseModel):
+    """Live "is this email already registered?" check for the sign-up form (same idea as the username and phone checks)."""
+
+    email: str
+    available: bool
+    reason: Optional[str] = None
+
+
 class PhoneAvailabilityResponse(BaseModel):
     """Live "is this phone number already registered?" check for the sign-up form.
     `phone_number` is the normalized E.164 form (or the raw input when it could not be parsed)."""

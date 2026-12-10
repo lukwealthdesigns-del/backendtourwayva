@@ -76,3 +76,40 @@ def image_fallback_candidates(entity: str, *, limit: int = 3) -> list[tuple[str,
     seen: set[str] = set()
     unique = [(q, m) for q, m in out if not (q.casefold() in seen or seen.add(q.casefold()))]
     return unique[:limit]
+
+
+# Words that describe the PICTURE someone wants rather than the place ("Offatedo skyline" -> the place is "Offatedo").
+_DESCRIPTORS = frozenset({
+    "skyline", "view", "views", "photo", "photos", "picture", "pictures", "image", "images", "aerial", "scenery", "landscape", "panorama",
+    "sunset", "sunrise", "night", "tourism", "tourist", "attractions", "attraction", "travel", "city", "town", "downtown", "centre", "center",
+})
+
+
+def core_place(entity: str) -> str:
+    """The place name without picture-describing words: the FIRST comma part with descriptors removed ("Offatedo skyline" -> "Offatedo").
+    Falls back to the first part untouched when stripping would leave nothing."""
+    parts = _clean_parts(entity)
+    if not parts:
+        return ""
+    words = parts[0].split()
+    kept = [w for w in words if w.strip(".,()'\"").casefold() not in _DESCRIPTORS]
+    return " ".join(kept) or parts[0]
+
+
+def geographic_candidates(entity: str, *, region: str | None, country: str | None) -> list[tuple[str, str]]:
+    """The wider-and-wider search ladder used when the exact place has no photo, after its coordinates told us where it is:
+         2. the place + its country      ("Offatedo Nigeria")
+         3. the surrounding area         ("Osun Nigeria")
+         4. the country itself           ("Nigeria travel landscape")
+       and, as the very last resort, a generic travel photo. Returned as (search text, match level)."""
+    core = core_place(entity)
+    out: list[tuple[str, str]] = []
+    if core and country:
+        out.append((f"{core} {country}", "area"))
+    if region and country and region.casefold() != core.casefold():
+        out.append((f"{region} {country}", "area"))
+    if country:
+        out.append((f"{country} travel landscape", "country"))
+    out.append(("travel destination landscape", "generic"))
+    seen: set[str] = set()
+    return [(q, m) for q, m in out if not (q.casefold() in seen or seen.add(q.casefold()))]

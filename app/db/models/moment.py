@@ -37,6 +37,8 @@ class Moment(UUIDPKMixin, TimestampMixin, Base):
     caption: Mapped[Optional[str]] = mapped_column(String(2200), nullable=True)
     hashtags: Mapped[list[str]] = mapped_column(ARRAY(String(40)), nullable=False, default=list, server_default="{}")
     place_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    place_lat: Mapped[Optional[float]] = mapped_column(Float, nullable=True)       # coordinates of the chosen place (from the place picker)
+    place_lng: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     destination: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
     country_code: Mapped[Optional[str]] = mapped_column(String(2), nullable=True)
     trip_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("trips.id", ondelete="SET NULL"), nullable=True)
@@ -161,3 +163,24 @@ class MomentReport(UUIDPKMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(12), default="open", server_default="open", nullable=False, index=True)   # open | actioned | dismissed
     resolved_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey(_USER_FK, ondelete="SET NULL"), nullable=True)
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MomentFavorite(UUIDPKMixin, Base):
+    """A moment a person saved to their favourites (private to them, unlike likes)."""
+    __tablename__ = "moment_favorites"
+    __table_args__ = (UniqueConstraint("moment_id", "user_id", name="uq_moment_favorite"),)
+
+    moment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("moments.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(_USER_FK, ondelete="CASCADE"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ProfileVisit(UUIDPKMixin, Base):
+    """One row per (profile, visitor): who has looked at a profile. The "Visitors" number is the count of rows; `last_visit_at` is refreshed on a return visit."""
+    __tablename__ = "profile_visits"
+    __table_args__ = (UniqueConstraint("profile_id", "visitor_id", name="uq_profile_visit"),)
+
+    profile_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(_USER_FK, ondelete="CASCADE"), nullable=False, index=True)
+    visitor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey(_USER_FK, ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_visit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

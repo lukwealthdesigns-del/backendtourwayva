@@ -60,3 +60,4 @@ python-dotenv==1.0.1
 # AI workflows (itinerary generation graph). Range, not a pin: the StateGraph API used here
 # (add_node/add_edge/add_conditional_edges/compile/ainvoke) is stable across these versions.
 langgraph>=0.2.50,<2.0
+pywebpush>=2.0.0,<3

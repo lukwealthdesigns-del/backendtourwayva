@@ -202,6 +202,14 @@ class Settings(BaseSettings):
             return self.TASKS_EXECUTION
         return "background" if self.ENVIRONMENT in ("staging", "production") else "inline"
 
+    # --- Web push (banner notifications on the phone/desktop, even when the app is closed) ---
+    # Generate a key pair once (`python scripts/generate_vapid_keys.py`) and keep the private key secret. Without both keys push is off
+    # and the in-app notifications keep working exactly as before.
+    VAPID_PUBLIC_KEY: str = ""
+    VAPID_PRIVATE_KEY: str = ""
+    VAPID_SUBJECT: str = "mailto:support@tourwayva.com"
+    TRIP_REMINDER_DAYS: tuple[int, ...] = (7, 1)   # "your trip starts in N days" is sent this many days before departure
+
     # --- Scheduled maintenance (Celery beat) ---
     TRIAL_REMINDER_DAYS: int = 3
     SUBSCRIPTION_REMINDER_DAYS: int = 3

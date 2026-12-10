@@ -240,6 +240,7 @@ class NotificationType(str, Enum):
     MOMENT_COMMENT = "moment_comment"
     NEW_FOLLOWER = "new_follower"
     MOMENT_REVIEW = "moment_review"
+    TRIP_REMINDER = "trip_reminder"
 
 
 class NotificationChannel(str, Enum):

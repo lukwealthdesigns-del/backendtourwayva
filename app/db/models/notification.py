@@ -55,6 +55,8 @@ class NotificationPreference(UUIDPKMixin, TimestampMixin, Base):
     )
     email_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     in_app_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Banner notifications on this person's devices (only sent to devices that have turned notifications on).
+    push_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
 
 
 class EmailLog(UUIDPKMixin, TimestampMixin, Base):

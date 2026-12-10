@@ -19,6 +19,7 @@ class ImageResponse(BaseModel):
     attribution_required: bool
     source: str  # "cache" | "live"
     provider: str
-    # How well the photo matches the request: "exact" (this place), "category" (this kind of place nearby) or "area" (the neighbourhood or
-    # city). Anything but "exact" is illustrative and the UI says so; a venue's name is never claimed for a photo of something else.
+    # How well the photo matches the request: "exact" (this place), "category" (this kind of place nearby), "area" (the place's country or
+    # surrounding area), "country" (the country) or "generic" (a travel photo, the last resort). Anything but "exact" is illustrative and the
+    # UI says so; a venue's name is never claimed for a photo of something else.
     match: str = "exact"

@@ -6,6 +6,8 @@ ever sent.
 """
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +26,7 @@ from app.modules.auth.schemas import (
     GooglePrefill,
     LoginRequest,
     LogoutRequest,
+    EmailAvailabilityResponse,
     PhoneAvailabilityResponse,
     DetectedRegionResponse,
     RefreshTokenRequest,
@@ -267,6 +270,30 @@ async def username_available(
     taken = await UserRepository(db).username_exists(normalized)
     return UsernameAvailabilityResponse(
         username=normalized, available=not taken, reason="This username is already taken." if taken else None
+    )
+
+
+# --- Email availability (live validation on the signup form) ---
+
+_EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+
+
+@router.get("/email-available", response_model=EmailAvailabilityResponse,
+            dependencies=[Depends(rate_limit(bucket="auth:email-check", max_requests=30, window_seconds=60))])
+async def email_available(
+    email: str = Query(..., min_length=3, max_length=254),
+    db: AsyncSession = Depends(get_db),
+):
+    """Whether an email address can still be used to register. The sign-up form calls it (debounced) as soon as the address
+    looks valid, exactly like the username check. Rate limited per IP because it reveals whether an address is registered
+    (the same trade-off the username and phone checks already make); `/auth/signup` re-checks regardless."""
+    normalized = email.strip().lower()
+    if not _EMAIL_SHAPE.match(normalized):
+        return EmailAvailabilityResponse(email=normalized, available=False, reason="Enter a valid email address.")
+    taken = await UserRepository(db).email_exists(normalized)
+    return EmailAvailabilityResponse(
+        email=normalized, available=not taken,
+        reason="An account with this email already exists." if taken else None,
     )
 
 

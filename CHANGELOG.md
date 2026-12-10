@@ -595,3 +595,9 @@ Two new Alembic migrations: `0023_analytics_cost_and_uploads` and
 
 ### Not changed / still to do
 See "What's still genuinely missing" in `README.md`.
+
+## 2026-12-10 - web push, moments v2, image ladder
+- Web push (banner notifications): `push_subscriptions`, `notification_preferences.push_enabled`, `/notifications/push/{config,subscribe,unsubscribe,test}`; every `notify()` also sends a banner; hourly `remind_upcoming_trips` (7 and 1 day before departure, in the traveller's morning). New `scripts/generate_vapid_keys.py`.
+- Moments: text-only posts, place coordinates, favourites (`/moments/favorites`, `/{id}/favorite`), blocked list (`/moments/blocked`), profile visitors, post translation (`/{id}/translate`), public preview (`/{id}/public`) for shared links.
+- `GET /auth/email-available` (live check on the sign-up form).
+- Image search: exact -> place+country -> surrounding area -> country -> generic travel photo (`modules/images/query.py`).

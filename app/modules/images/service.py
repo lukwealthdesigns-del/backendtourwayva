@@ -16,11 +16,14 @@ from typing import Optional
 
 from app.core.exceptions import NotFoundError
 from app.modules.images.schemas import ImageResponse
-from app.modules.images.query import image_fallback_candidates, image_query_candidates
+from app.core.country_data import get_country
+from app.core.logging import get_logger
+from app.modules.images.query import core_place, geographic_candidates, image_fallback_candidates, image_query_candidates
 from app.providers.images.unsplash_provider import UnsplashProvider
 from app.services.cache_service import TTL_IMAGE_MISS_SECONDS, TTL_IMAGE_SECONDS, CacheService, image_cache_key
 
 _provider = UnsplashProvider()
+logger = get_logger(__name__)
 
 
 class ImageService:
@@ -36,10 +39,10 @@ class ImageService:
     async def _search(query: str, locale: str):
         return await _provider.search(f"{query} {locale}" if locale != "en" else query)
 
-    async def _fallback(self, entity: str, locale: str) -> Optional[ImageResponse]:
-        """A clearly-labelled stand-in when the exact place has no photo. Each fallback query is cached on its own, so ten venues in the
-        same neighbourhood share one lookup (the image provider has an hourly quota)."""
-        for query, match in image_fallback_candidates(entity):
+    async def _run_candidates(self, candidates: list[tuple[str, str]], locale: str) -> Optional[ImageResponse]:
+        """Try (search text, match level) pairs in order and return the first photo. Each query is cached on its own (hits AND misses), so ten
+        venues in the same neighbourhood share one lookup (the image provider has an hourly quota)."""
+        for query, match in candidates:
             key = image_cache_key(f"~{query}", locale)
             cached = await CacheService.get_json(key)
             if cached is not None:
@@ -54,6 +57,31 @@ class ImageService:
             await CacheService.set_json(key, response.model_dump(), TTL_IMAGE_SECONDS)
             return response
         return None
+
+    async def _fallback(self, entity: str, locale: str) -> Optional[ImageResponse]:
+        """A clearly-labelled stand-in when the exact place has no photo: this KIND of place in the area, or the area itself."""
+        return await self._run_candidates(image_fallback_candidates(entity), locale)
+
+    @staticmethod
+    async def _where_is(entity: str) -> tuple[Optional[str], Optional[str]]:
+        """(region, country name) for the place in a query, from the geocoder. Best effort: (None, None) when it cannot say."""
+        core = core_place(entity)
+        if not core:
+            return None, None
+        try:
+            from app.modules.geocoding.service import GeocodingService
+
+            geo = await GeocodingService().forward_geocode(core)
+        except Exception:  # noqa: BLE001 - no geocoder configured / unknown place: the ladder just skips the geographic steps
+            logger.info("image_geo_lookup_failed", entity=entity)
+            return None, None
+        info = get_country(geo.country or "")
+        return (geo.region or None), (info.name if info else None)
+
+    async def _geographic(self, entity: str, locale: str) -> Optional[ImageResponse]:
+        """Wider and wider, so there is always a picture: place + country, the surrounding area, the country, then a generic travel photo."""
+        region, country = await self._where_is(entity)
+        return await self._run_candidates(geographic_candidates(entity, region=region, country=country), locale)
 
     async def get_or_search(self, entity: str, locale: str = "en") -> ImageResponse:
         cache_key = image_cache_key(entity, locale)
@@ -71,7 +99,7 @@ class ImageService:
                 await CacheService.set_json(cache_key, response.model_dump(), TTL_IMAGE_SECONDS)
                 return response
 
-        fallback = await self._fallback(entity, locale)
+        fallback = await self._fallback(entity, locale) or await self._geographic(entity, locale)
         if fallback is not None:
             # Remembered for the (shorter) miss period, so the exact name is tried again later in case a photo appears.
             await CacheService.set_json(cache_key, fallback.model_dump(), TTL_IMAGE_MISS_SECONDS)
