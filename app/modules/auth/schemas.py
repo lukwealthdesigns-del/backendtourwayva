@@ -15,8 +15,9 @@ from app.utils.username import InvalidUsernameError, validate_username
 class SignupRequest(BaseModel):
     """
     New signup payload per the updated requirement:
-    first name + last name + username (unique) + phone number
-    (validated internationally) + email + password + confirm password.
+    first name + last name + username (unique) + email + password + confirm password.
+    The phone number (validated internationally) is OPTIONAL here: the app collects it in a second step that can be
+    skipped, and it can be added later with POST /users/me/phone.
 
     Travel preferences and other profile fields are intentionally NOT
     part of signup — they're collected later during optional onboarding.
@@ -25,8 +26,8 @@ class SignupRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100)
     last_name: str = Field(..., min_length=1, max_length=100)
     username: str = Field(..., min_length=3, max_length=20)
-    phone_number: str = Field(
-        ..., description="Full international phone number, e.g. +2348012345678"
+    phone_number: Optional[str] = Field(
+        default=None, description="Optional full international phone number, e.g. +2348012345678. Can be added later."
     )
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
@@ -50,7 +51,9 @@ class SignupRequest(BaseModel):
 
     @field_validator("phone_number")
     @classmethod
-    def _validate_phone(cls, v: str) -> str:
+    def _validate_phone(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None  # the phone step of sign-up is optional
         try:
             parsed = parse_and_validate_phone(v)
         except InvalidPhoneNumberError as exc:
@@ -241,7 +244,7 @@ class GooglePrefill(BaseModel):
 class GoogleAuthResponse(BaseModel):
     """status == "authenticated"     -> `user` + `tokens` are set.
     status == "profile_required"  -> a NEW Google user: the client must collect a
-    unique username and a phone number and call POST /auth/google/complete with
+    unique username (and, optionally, a phone number) and call POST /auth/google/complete with
     `signup_token`."""
 
     status: str
@@ -255,7 +258,7 @@ class GoogleAuthResponse(BaseModel):
 class GoogleCompleteRequest(BaseModel):
     signup_token: str = Field(..., min_length=20, max_length=4096)
     username: str = Field(..., min_length=3, max_length=20)
-    phone_number: str = Field(..., description="Full international phone number, e.g. +2348012345678")
+    phone_number: Optional[str] = Field(default=None, description="Optional full international phone number, e.g. +2348012345678")
     # Only needed if Google did not supply a first/last name.
     first_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     last_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -270,7 +273,9 @@ class GoogleCompleteRequest(BaseModel):
 
     @field_validator("phone_number")
     @classmethod
-    def _validate_phone(cls, v: str) -> str:
+    def _validate_phone(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None  # optional: can be added later from the profile
         try:
             return parse_and_validate_phone(v).e164
         except InvalidPhoneNumberError as exc:

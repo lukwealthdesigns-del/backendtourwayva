@@ -51,7 +51,7 @@ class ResolvedLocalization:
 
 
 async def resolve_localization(
-    phone_region_code: str,
+    phone_region_code: Optional[str],
     client_ip: Optional[str] = None,
     accept_language: Optional[str] = None,
 ) -> ResolvedLocalization:

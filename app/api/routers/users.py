@@ -19,6 +19,7 @@ from app.modules.users.account_service import AccountService
 from app.modules.users.schemas import (
     PhoneChangeConfirm,
     PhoneChangeRequest,
+    PhoneSetRequest,
     DeleteAccountConfirmRequest,
     MePublic,
     OnboardingCompleteRequest,
@@ -38,6 +39,18 @@ async def get_me(current_user: User = Depends(get_current_user)):
     derived entirely from the verified JWT — never from a
     client-supplied user ID."""
     return MePublic.from_user(current_user)
+
+
+@router.post(
+    "/me/phone", response_model=MePublic,
+    dependencies=[Depends(rate_limit(bucket="users:phone-set", max_requests=10, window_seconds=3600, per="user"))],
+)
+async def set_phone(
+    payload: PhoneSetRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    """Add a phone number to an account that has none (optional step 2 of sign-up). 409 if one is already set."""
+    user = await UserService(db).set_phone(current_user, payload.phone_number)
+    return MePublic.from_user(user)
 
 
 @router.post(

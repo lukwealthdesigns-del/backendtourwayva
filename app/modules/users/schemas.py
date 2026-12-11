@@ -30,7 +30,7 @@ class MePublic(UserPublic):
       sign_in_methods    the ways this account can sign in: "password" and/or "google"
     """
 
-    phone_number_e164: str
+    phone_number_e164: Optional[str] = None   # None until the person adds one (the phone step of sign-up is optional)
     auth_provider: str
     google_connected: bool = False
     has_password: bool = True
@@ -70,6 +70,11 @@ class PhoneChangeRequest(BaseModel):
             return parse_and_validate_phone(v).e164
         except InvalidPhoneNumberError as exc:
             raise ValueError(str(exc)) from exc
+
+
+class PhoneSetRequest(PhoneChangeRequest):
+    """Add a phone number to an account that has none (the optional step 2 of sign-up, or later from the profile).
+    No emailed code is needed because there is no existing number to protect; CHANGING a number still needs one."""
 
 
 class PhoneChangeConfirm(PhoneChangeRequest):

@@ -1,5 +1,16 @@
 # Changelog
 
+## Optional phone number (two-step sign-up)
+
+Migration `0036_optional_phone`.
+
+- `users.phone_number_e164`, `phone_country_code` and `phone_region_code` are nullable (the unique index stays; PostgreSQL allows many NULLs).
+- `POST /auth/signup`: `phone_number` is optional (blank counts as not given). Localization falls back to IP / language when there is no phone region.
+- New `POST /users/me/phone` (rate limited, 10 per hour per user) adds a number to an account that has none; no emailed code is needed because there is no existing number to protect. It answers 409 when a number is already set (changing it still uses `/me/phone/change-request` and `/change-confirm`) or when the number belongs to someone else.
+- `GET /users/me` returns `phone_number_e164: null` for accounts without one.
+- Google sign-up (`/auth/google/complete`): `phone_number` is optional as well.
+- Tests: `tests/unit/test_optional_phone.py`.
+
 ## Phases 3-8 (backend): notifications and edits, Companion voice, interface translations, hardening
 
 Migrations `0032_moment_edits_notifs`, `0033_ui_translations`.

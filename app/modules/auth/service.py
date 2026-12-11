@@ -113,12 +113,14 @@ class AuthService:
         if await self.user_repo.username_exists(payload.username):
             raise ConflictError("This username is already taken.")
 
-        if await self.user_repo.phone_exists(payload.phone_number):
-            raise ConflictError("An account with this phone number already exists.")
-
-        parsed_phone = parse_and_validate_phone(payload.phone_number)
+        parsed_phone = None
+        if payload.phone_number:  # optional: the app's phone step can be skipped
+            if await self.user_repo.phone_exists(payload.phone_number):
+                raise ConflictError("An account with this phone number already exists.")
+            parsed_phone = parse_and_validate_phone(payload.phone_number)
         localization = await resolve_localization(
-            phone_region_code=parsed_phone.region_code, client_ip=client_ip, accept_language=accept_language
+            phone_region_code=parsed_phone.region_code if parsed_phone else None,
+            client_ip=client_ip, accept_language=accept_language,
         )
 
         user = User(
@@ -127,9 +129,9 @@ class AuthService:
             first_name=payload.first_name,
             last_name=payload.last_name,
             email=payload.email.lower(),
-            phone_number_e164=parsed_phone.e164,
-            phone_country_code=parsed_phone.country_calling_code,
-            phone_region_code=parsed_phone.region_code,
+            phone_number_e164=parsed_phone.e164 if parsed_phone else None,
+            phone_country_code=parsed_phone.country_calling_code if parsed_phone else None,
+            phone_region_code=parsed_phone.region_code if parsed_phone else None,
             password_hash=await ahash_password(payload.password),
             auth_provider=AuthProvider.EMAIL,
             status=UserStatus.PENDING,
@@ -592,7 +594,7 @@ class AuthService:
             raise ConflictError("An account with this email already exists. Please sign in with Google again.")
         if await self.user_repo.username_exists(payload.username):
             raise ConflictError("This username is already taken.")
-        if await self.user_repo.phone_exists(payload.phone_number):
+        if payload.phone_number and await self.user_repo.phone_exists(payload.phone_number):
             raise ConflictError("An account with this phone number already exists.")
 
         first_name = payload.first_name or claims.get("given_name")
@@ -600,9 +602,10 @@ class AuthService:
         if not first_name or not last_name:
             raise ValidationAppError("Please provide your first and last name.")
 
-        parsed_phone = parse_and_validate_phone(payload.phone_number)
+        parsed_phone = parse_and_validate_phone(payload.phone_number) if payload.phone_number else None
         localization = await resolve_localization(
-            phone_region_code=parsed_phone.region_code, client_ip=client_ip, accept_language=accept_language
+            phone_region_code=parsed_phone.region_code if parsed_phone else None,
+            client_ip=client_ip, accept_language=accept_language,
         )
         now = datetime.now(timezone.utc)
         picture = claims.get("picture")
@@ -613,9 +616,9 @@ class AuthService:
             first_name=first_name[:100],
             last_name=last_name[:100],
             email=email,
-            phone_number_e164=parsed_phone.e164,
-            phone_country_code=parsed_phone.country_calling_code,
-            phone_region_code=parsed_phone.region_code,
+            phone_number_e164=parsed_phone.e164 if parsed_phone else None,
+            phone_country_code=parsed_phone.country_calling_code if parsed_phone else None,
+            phone_region_code=parsed_phone.region_code if parsed_phone else None,
             password_hash=None,
             auth_provider=AuthProvider.GOOGLE,
             provider_subject_id=subject,

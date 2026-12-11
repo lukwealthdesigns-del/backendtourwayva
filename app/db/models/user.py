@@ -37,9 +37,10 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
-    phone_number_e164: Mapped[str] = mapped_column(String(20), unique=True, index=True, nullable=False)
-    phone_country_code: Mapped[str] = mapped_column(String(4), nullable=False)  # e.g. "234"
-    phone_region_code: Mapped[str] = mapped_column(String(4), nullable=False)   # e.g. "NG"
+    # Optional: sign-up is two steps and the phone step can be skipped (NULL until the person adds one).
+    phone_number_e164: Mapped[Optional[str]] = mapped_column(String(20), unique=True, index=True, nullable=True)
+    phone_country_code: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)  # e.g. "234"
+    phone_region_code: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)   # e.g. "NG"
 
     # --- Auth ---
     password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

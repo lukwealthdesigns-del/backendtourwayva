@@ -52,6 +52,27 @@ class UserService:
             raise ConflictError("This username is already taken.") from exc
         return user
 
+    async def set_phone(self, user: User, e164: str) -> User:
+        """Adds a phone number to an account that has none (optional step 2 of sign-up). Changing an existing number
+        goes through the emailed-code flow below, so this refuses when a number is already on file."""
+        from app.utils.phone import parse_and_validate_phone
+
+        if user.phone_number_e164:
+            raise ConflictError("You already have a phone number. Change it from your profile with the code sent to your email.")
+        if await self.user_repo.phone_exists(e164):
+            raise ConflictError("This phone number is already in use.")
+        parsed = parse_and_validate_phone(e164)
+        user.phone_number_e164 = parsed.e164
+        user.phone_country_code = parsed.country_calling_code
+        user.phone_region_code = parsed.region_code
+        try:
+            await self.user_repo.save(user)
+            await self.db.commit()
+        except IntegrityError as exc:
+            await self.db.rollback()
+            raise ConflictError("This phone number is already in use.") from exc
+        return user
+
     async def request_phone_change(self, user: User, new_e164: str) -> None:
         """Validates the new number and emails a one-time code to the account's email address."""
         from app.modules.auth.otp_service import OTPService
