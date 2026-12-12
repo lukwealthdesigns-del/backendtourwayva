@@ -53,6 +53,17 @@ class Settings(BaseSettings):
 
     # --- Database ---
     DATABASE_URL: str
+    # Connection pool for the API process. Keep (pool_size + max_overflow) x workers below what the database (or its pooler) allows.
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_TIMEOUT: int = 30          # seconds to wait for a free connection before failing fast
+    DB_POOL_RECYCLE: int = 1800        # seconds; replaces connections before a pooler or firewall silently drops them
+    # Speed monitoring: slow requests are always logged; tracing is on only when an OTLP endpoint is set (see app/core/telemetry.py).
+    SLOW_REQUEST_MS: int = 1000
+    GZIP_MIN_BYTES: int = 800
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+    OTEL_SERVICE_NAME: str = "tourwayva-api"
+    OTEL_SAMPLE_RATIO: float = 0.1
     SYNC_DATABASE_URL: str
 
     # --- Supabase ---

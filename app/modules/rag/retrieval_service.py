@@ -86,8 +86,10 @@ class RAGRetrievalService:
         top_chunks = [chunk for _, chunk in scored[:top_k]]
 
         results = []
+        batch = getattr(self.repo, "get_documents", None)
+        documents = await batch([c.document_id for c in top_chunks]) if batch is not None else None   # one query, not one per result
         for chunk in top_chunks:
-            document = await self.repo.get_document(chunk.document_id)
+            document = documents.get(chunk.document_id) if documents is not None else await self.repo.get_document(chunk.document_id)
             results.append(
                 KnowledgeSearchResult(
                     chunk_id=chunk.id,

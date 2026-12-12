@@ -24,6 +24,13 @@ class KnowledgeRepository:
         result = await self.db.execute(select(KnowledgeDocument).where(KnowledgeDocument.id == document_id))
         return result.scalar_one_or_none()
 
+    async def get_documents(self, document_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, KnowledgeDocument]:
+        """Several documents in one query, keyed by id (the search results used to fetch each one separately)."""
+        if not document_ids:
+            return {}
+        result = await self.db.execute(select(KnowledgeDocument).where(KnowledgeDocument.id.in_(list(set(document_ids)))))
+        return {d.id: d for d in result.scalars().all()}
+
     async def list_documents(self, *, query: Optional[str], status: Optional[str], limit: int, offset: int) -> tuple[list[KnowledgeDocument], int]:
         stmt, count = select(KnowledgeDocument), select(func.count()).select_from(KnowledgeDocument)
         if query:

@@ -41,6 +41,15 @@ class ItineraryService:
 
     async def get_full_itinerary(self, trip_id: uuid.UUID) -> list[TripDay]:
         days = list(await self.repo.list_days_for_trip(trip_id))
+        batch = getattr(self.repo, "list_items_for_days", None)
+        if batch is not None:
+            # one query for every day's items instead of one per day (a 14-day trip was 15 round trips)
+            by_day: dict[uuid.UUID, list[TripItem]] = {d.id: [] for d in days}
+            for item in await batch([d.id for d in days]):
+                by_day.setdefault(item.trip_day_id, []).append(item)
+            for day in days:
+                day.items = by_day[day.id]  # type: ignore[attr-defined]
+            return days
         for day in days:
             day.items = list(await self.repo.list_items_for_day(day.id))  # type: ignore[attr-defined]
         return days

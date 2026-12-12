@@ -120,6 +120,15 @@ class TripRepository:
         )
         return result.scalars().all()
 
+    async def list_items_for_days(self, trip_day_ids: Sequence[uuid.UUID]) -> Sequence[TripItem]:
+        """All items of several days in ONE query (ordered by sort order), for grouping in memory: avoids one query per day."""
+        if not trip_day_ids:
+            return []
+        result = await self.db.execute(
+            select(TripItem).where(TripItem.trip_day_id.in_(list(trip_day_ids))).order_by(TripItem.trip_day_id, TripItem.sort_order)
+        )
+        return result.scalars().all()
+
     async def list_items_for_trip(self, trip_id: uuid.UUID) -> Sequence[TripItem]:
         result = await self.db.execute(
             select(TripItem)

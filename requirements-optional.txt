@@ -1,0 +1,8 @@
+# Optional extras (not needed to run the API). Install with: pip install -r requirements-optional.txt
+brotli-asgi==1.4.0                              # Brotli response compression (falls back to gzip without it)
+opentelemetry-sdk==1.27.0                       # tracing, switched on by OTEL_EXPORTER_OTLP_ENDPOINT
+opentelemetry-exporter-otlp-proto-http==1.27.0
+opentelemetry-instrumentation-fastapi==0.48b0
+opentelemetry-instrumentation-sqlalchemy==0.48b0
+opentelemetry-instrumentation-httpx==0.48b0
+opentelemetry-instrumentation-redis==0.48b0

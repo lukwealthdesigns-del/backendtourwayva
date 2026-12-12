@@ -57,6 +57,7 @@ PUBLIC_ENDPOINTS = {
     # Guest sessions authenticate by their own header/cookie, a trip shared by link is read-only for anyone, and place photos are image bytes.
     ("guest.py", "create_guest_session"), ("guest.py", "guest_session_status"), ("guest.py", "update_guest_preferences"),
     ("sharing.py", "read_public_trip"), ("sharing.py", "report_public_trip"), ("places.py", "place_photo"),
+    ("telemetry.py", "report_vital"),       # real-user speed numbers from the app: anonymous, tiny, rate limited per IP
     ("i18n.py", "get_ui_translation"),      # the language picker runs before an account exists; the endpoint only serves an allowlisted language and is rate limited
 
 }

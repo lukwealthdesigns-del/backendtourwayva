@@ -8,6 +8,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from app.core.compression import SelectiveCompressionMiddleware
+from app.core.telemetry import setup_telemetry
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
@@ -104,6 +106,10 @@ async def record_api_usage(request: Request, call_next):
     API_USAGE_SAMPLE_RATE; failures here never affect the response."""
     started = time.monotonic()
     response = await call_next(request)
+    took_ms = (time.monotonic() - started) * 1000
+    if took_ms >= settings.SLOW_REQUEST_MS:   # always logged (not sampled): slow requests are the ones worth reading about
+        route = request.scope.get("route")
+        logger.warning("slow_request", method=request.method, path=route.path if route is not None else request.url.path, status=response.status_code, duration_ms=round(took_ms, 1))
     if settings.API_USAGE_SAMPLE_RATE >= 1.0 or random.random() < settings.API_USAGE_SAMPLE_RATE:
         try:
             route = request.scope.get("route")
@@ -139,6 +145,9 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
+# Compression sits just inside CORS (streams are left alone, see app/core/compression.py).
+app.add_middleware(SelectiveCompressionMiddleware, minimum_size=settings.GZIP_MIN_BYTES)
+
 # Added LAST so it is the OUTERMOST layer: every response, including the 413 above and error replies, carries the CORS headers.
 app.add_middleware(
     CORSMiddleware,
@@ -148,6 +157,9 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["ETag", "X-Request-ID"],   # the browser may read these (translation caching, support requests)
 )
+
+
+setup_telemetry(app)   # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
 
 
 @app.exception_handler(AppError)

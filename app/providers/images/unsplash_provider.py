@@ -18,6 +18,19 @@ import httpx
 from app.core.config import settings
 from app.core.redaction import redact_secrets
 from app.core.resilience import CircuitOpenError
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+
+def _as_webp(url: str) -> str:
+    """Ask Unsplash's image CDN for WebP (about 30% smaller than JPEG at the same look). Unsplash documents these URL parameters; any
+    other host, or an empty url, is returned unchanged."""
+    if not url or "images.unsplash.com" not in url:
+        return url
+    parts = urlsplit(url)
+    q = dict(parse_qsl(parts.query, keep_blank_values=True))
+    q["fm"] = "webp"
+    q.setdefault("q", "75")
+    return urlunsplit(parts._replace(query=urlencode(q)))
 from app.providers.http_resilience import resilient_request, safe_error_text
 from app.core.exceptions import ProviderUnavailableError
 from app.core.logging import get_logger
@@ -62,8 +75,8 @@ class UnsplashProvider(ImageProvider):
         user = top.get("user", {})
 
         return ImageResult(
-            url=urls.get("regular", ""),
-            thumbnail_url=urls.get("thumb", ""),
+            url=_as_webp(urls.get("regular", "")),
+            thumbnail_url=_as_webp(urls.get("thumb", "")),
             width=top.get("width", 0),
             height=top.get("height", 0),
             photographer_name=user.get("name", "Unknown"),

@@ -1,5 +1,11 @@
 # Changelog
 
+## Admin content access, speed work (migration 0037)
+
+- New admin endpoints (`app/api/routers/admin_content.py`, service `app/modules/admin/content_service.py`): full user profile and edits (`users:edit`), remove a profile picture, list and open any moment with its media, remove or restore a moment (the author is notified), delete a comment, and read a user's trips and Companion threads. New permissions `users:edit`, `content:view`, `content:moderate`; run `python -m scripts.sync_rbac` to add them. Every action, and every read of private trips or threads, is written to the audit log.
+- Speed: response compression (gzip, or Brotli with `requirements-optional.txt`; streams excluded), configurable DB pool (`DB_POOL_*`), always-on slow request log (`SLOW_REQUEST_MS`), optional OpenTelemetry tracing (`OTEL_EXPORTER_OTLP_ENDPOINT`), Core Web Vitals intake (`POST /telemetry/vitals`) and report (`GET /admin/analytics/web-vitals`), batched queries for the itinerary and Companion knowledge search (N+1 fixes), composite indexes (migration `0037_performance_indexes`), Unsplash photos requested as WebP.
+- `.env.example`: fixed lines that stopped the app from starting (an unfinished `ALLOWED_ATTACHMENT_MIME_TYPES=[` and three values written as `60 * 60 * 24`).
+
 ## Optional phone number (two-step sign-up)
 
 Migration `0036_optional_phone`.
