@@ -20,10 +20,11 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.modules.moments.schemas import (
     CommentCreate, CommentOut, CommentPage, CreateMomentRequest, GifResults, MomentOut, MomentPage, ProfileOut, PublicMomentOut, ReportRequest,
-    SignedUpload, SignUploadRequest, TranslateRequest, TranslationOut, UpdateMomentRequest, UserPage, ViewRequest,
+    SignedUpload, SignUploadRequest, SoundItem, SoundResults, TranslateRequest, TranslationOut, UpdateMomentRequest, UserPage, ViewRequest,
 )
 from app.modules.moments.service import MomentsService
 from app.providers.gif import giphy_provider
+from app.providers.sound import jamendo_provider
 
 router = APIRouter(prefix="/moments", tags=["Moments"])
 _NO_CONTENT = status.HTTP_204_NO_CONTENT
@@ -33,7 +34,7 @@ _NO_CONTENT = status.HTTP_204_NO_CONTENT
 @router.post("/uploads/sign", response_model=SignedUpload,
              dependencies=[Depends(require_feature(FeatureFlag.MOMENTS)), Depends(rate_limit(bucket="moments:sign", max_requests=60, window_seconds=3600, per="user"))])
 async def sign_upload(payload: SignUploadRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return MomentsService(db).sign_upload(current_user, payload.kind)
+    return MomentsService(db).sign_upload(current_user, payload.kind, payload.purpose)
 
 
 @router.post("", response_model=MomentOut, status_code=status.HTTP_201_CREATED,
@@ -60,6 +61,16 @@ async def get_feed(
             dependencies=[Depends(require_feature(FeatureFlag.MOMENTS)), Depends(rate_limit(bucket="moments:gifs", max_requests=120, window_seconds=600, per="user"))])
 async def gif_search(q: str = Query(min_length=1, max_length=80), limit: int = Query(24, ge=1, le=50), offset: int = Query(0, ge=0, le=500), current_user: User = Depends(get_current_user)):
     return GifResults(items=await giphy_provider.search(q, limit=limit, offset=offset))
+
+
+@router.get("/sounds/search", response_model=SoundResults,
+            dependencies=[Depends(require_feature(FeatureFlag.MOMENTS)), Depends(rate_limit(bucket="moments:sounds", max_requests=120, window_seconds=600, per="user"))])
+async def sound_search(q: str = Query(default="", max_length=80), limit: int = Query(24, ge=1, le=50), offset: int = Query(0, ge=0, le=500), current_user: User = Depends(get_current_user)):
+    """Online sounds to put under a moment. Empty q = what is popular this week. `configured: false` means no provider key is set (device sounds still work)."""
+    if not jamendo_provider.available():
+        return SoundResults(items=[], configured=False)
+    rows = await (jamendo_provider.search(q.strip(), limit=limit, offset=offset) if q.strip() else jamendo_provider.trending(limit=limit, offset=offset))
+    return SoundResults(items=[SoundItem(**r) for r in rows])
 
 
 @router.get("/gifs/trending", response_model=GifResults,

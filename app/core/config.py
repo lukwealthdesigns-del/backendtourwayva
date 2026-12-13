@@ -171,6 +171,8 @@ class Settings(BaseSettings):
     MOMENTS_SEXUAL_BLOCK_AT: float = 0.35           # >= this sexual score: blocked, never shown
     MOMENTS_GRAPHIC_SENSITIVE_AT: float = 0.30      # >= this graphic-violence score (accidents, injuries): blurred behind a warning
     MOMENTS_GRAPHIC_BLOCK_AT: float = 0.92          # extreme gore: blocked outright
+    JAMENDO_CLIENT_ID: str = ""                      # online sounds for Moments (Jamendo, https://developer.jamendo.com); empty = only sounds from the device. Check Jamendo's licence terms before commercial use
+    MOMENTS_MAX_SOUND_SECONDS: int = 180
     GIPHY_API_KEY: str = ""                         # GIF search in comments; empty disables GIF comments
     MOMENTS_FEED_CANDIDATES: int = 300              # recent posts scored per "For you" request
     MOMENTS_FEED_WINDOW_DAYS: int = 21

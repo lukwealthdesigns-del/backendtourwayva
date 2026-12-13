@@ -1,5 +1,10 @@
 # Changelog
 
+## Moment sounds, push diagnostics (migration 0038)
+
+- Moments can carry a sound over a photo, words or a video: an uploaded audio file (signed upload with `purpose: "sound"`, up to `MOMENTS_MAX_SOUND_SECONDS`) or an online track from Jamendo (`GET /moments/sounds/search`, needs `JAMENDO_CLIENT_ID`; only Jamendo's own hosts are accepted). New columns `sound_*` on `moments`; `MomentOut.sound`. Check Jamendo's licence before commercial use.
+- `POST /notifications/push/test` now returns `{server_enabled, library_installed, devices, delivered, statuses}` so the app can say why a banner did not arrive; `/push/config` reports disabled when `pywebpush` is missing.
+
 ## Admin content access, speed work (migration 0037)
 
 - New admin endpoints (`app/api/routers/admin_content.py`, service `app/modules/admin/content_service.py`): full user profile and edits (`users:edit`), remove a profile picture, list and open any moment with its media, remove or restore a moment (the author is notified), delete a comment, and read a user's trips and Companion threads. New permissions `users:edit`, `content:view`, `content:moderate`; run `python -m scripts.sync_rbac` to add them. Every action, and every read of private trips or threads, is written to the audit log.

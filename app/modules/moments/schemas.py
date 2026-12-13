@@ -11,6 +11,7 @@ Visibility = Literal["public", "followers", "private"]
 
 class SignUploadRequest(BaseModel):
     kind: Literal["image", "video", "audio"]
+    purpose: Literal["voice", "sound"] = "voice"      # a voice comment is short; a moment's sound can run to MOMENTS_MAX_SOUND_SECONDS
 
 
 class SignedUpload(BaseModel):
@@ -43,6 +44,48 @@ class MediaRef(BaseModel):
     edits: Optional[MediaEdits] = None
 
 
+class SoundRef(BaseModel):
+    """A sound for the moment: an uploaded audio file (public_id) or an online track (url from the sound search)."""
+    source: Literal["upload", "online"]
+    public_id: Optional[str] = Field(default=None, max_length=255)
+    version: Optional[int] = None
+    signature: Optional[str] = Field(default=None, max_length=128)
+    url: Optional[str] = Field(default=None, max_length=600)
+    title: Optional[str] = Field(default=None, max_length=160)
+    start_s: float = Field(default=0, ge=0, le=3600)
+    volume: int = Field(default=100, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if self.source == "upload" and not self.public_id:
+            raise ValueError("An uploaded sound needs its upload.")
+        if self.source == "online" and not self.url:
+            raise ValueError("An online sound needs its link.")
+        return self
+
+
+class SoundOut(BaseModel):
+    url: str
+    title: Optional[str] = None
+    source: str
+    start_s: float = 0
+    volume: int = 100
+
+
+class SoundItem(BaseModel):
+    id: str
+    title: str
+    artist: str = ""
+    duration_s: float = 0
+    url: str
+    cover_url: Optional[str] = None
+
+
+class SoundResults(BaseModel):
+    items: list[SoundItem]
+    configured: bool = True
+
+
 class CreateMomentRequest(BaseModel):
     caption: Optional[str] = Field(default=None, max_length=2200)
     media: list[MediaRef] = Field(default_factory=list, max_length=10)      # may be empty: a post can be words only
@@ -55,6 +98,7 @@ class CreateMomentRequest(BaseModel):
     language: Optional[str] = Field(default=None, max_length=10)
     visibility: Visibility = "public"
     allow_comments: bool = True
+    sound: Optional[SoundRef] = None
 
     @field_validator("country_code")
     @classmethod
@@ -111,6 +155,7 @@ class MomentOut(BaseModel):
     destination: Optional[str] = None
     country_code: Optional[str] = None
     media: list[MediaOut] = []
+    sound: Optional[SoundOut] = None
     visibility: str
     status: Optional[str] = None       # only shown to the author
     sensitive: bool = False

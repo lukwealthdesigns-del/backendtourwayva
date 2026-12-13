@@ -20,7 +20,7 @@ from app.modules.notifications.schemas import (
 )
 from app.core.config import settings
 from app.modules.notifications.service import NotificationService
-from app.services.web_push_service import push_enabled, send_to_user
+from app.services.web_push_service import library_installed, push_enabled, send_test, send_to_user
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
@@ -88,7 +88,7 @@ async def mark_notification_read(
 @router.get("/push/config", response_model=PushConfigResponse)
 async def push_config(current_user: User = Depends(get_current_user)):
     """Whether banner notifications are available, and the public key the browser subscribes with."""
-    on = push_enabled()
+    on = push_enabled() and library_installed()
     return PushConfigResponse(enabled=on, public_key=settings.VAPID_PUBLIC_KEY if on else None)
 
 
@@ -116,8 +116,7 @@ async def push_unsubscribe(
 @router.post("/push/test", dependencies=[Depends(rate_limit(bucket="notifications:push-test", max_requests=5, window_seconds=300, per="user"))])
 async def push_test(current_user: User = Depends(get_current_user)):
     """Sends a sample banner to this person's devices so they can see it works. Returns how many devices received it."""
-    delivered = await send_to_user(current_user.id, title="TourWayva", body="Notifications are on. You'll see likes, follows, messages and trip reminders here.", link="/app/notifications", tag="test", kind="test")
-    return {"delivered": delivered}
+    return await send_test(current_user.id)   # {server_enabled, library_installed, devices, delivered, statuses}: the app turns this into a plain-language reason
 
 
 @router.get("/preferences", response_model=NotificationPreferencesResponse)

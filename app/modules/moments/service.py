@@ -38,9 +38,10 @@ from app.modules.moments import ranking as rk
 from app.modules.moments import safety_policy as sp
 from app.modules.moments.schemas import (
     AuthorOut, CommentCreate, CommentOut, CommentPage, CreateMomentRequest, HeldMomentItem, HeldMomentPage, MediaOut, MomentOut,
-    MomentPage, ProfileOut, PublicMomentOut, SignedUpload, TranslationOut, UpdateMomentRequest, UserPage,
+    MomentPage, ProfileOut, PublicMomentOut, SignedUpload, SoundOut, TranslationOut, UpdateMomentRequest, UserPage,
 )
 from app.providers.gif.giphy_provider import is_giphy_url
+from app.providers.sound.jamendo_provider import is_jamendo_audio_url
 
 logger = get_logger(__name__)
 _HASHTAG = re.compile(r"#(\w{2,40})", re.UNICODE)
@@ -101,16 +102,16 @@ class MomentsService:
             logger.warning("moment_notification_failed", error=str(exc))
 
     # ------------------------------------------------------------------ uploads
-    def sign_upload(self, user: User, kind: str) -> SignedUpload:
+    def sign_upload(self, user: User, kind: str, purpose: str = "voice") -> SignedUpload:
         if not (settings.CLOUDINARY_CLOUD_NAME and settings.CLOUDINARY_API_KEY and settings.CLOUDINARY_API_SECRET):
             raise ProviderUnavailableError("Uploads are not available right now.")
         signed = md.sign_upload(kind=kind, user_id=user.id, folder=settings.CLOUDINARY_MOMENTS_FOLDER, cloud_name=settings.CLOUDINARY_CLOUD_NAME,
                                 api_key=settings.CLOUDINARY_API_KEY, api_secret=settings.CLOUDINARY_API_SECRET)
         max_mb = {"image": settings.MOMENTS_MAX_IMAGE_MB, "video": settings.MOMENTS_MAX_VIDEO_MB, "audio": 10}[kind]
-        seconds = {"video": settings.MOMENTS_MAX_VIDEO_SECONDS, "audio": settings.MOMENTS_MAX_VOICE_COMMENT_SECONDS}.get(kind)
+        seconds = {"video": settings.MOMENTS_MAX_VIDEO_SECONDS, "audio": settings.MOMENTS_MAX_SOUND_SECONDS if purpose == "sound" else settings.MOMENTS_MAX_VOICE_COMMENT_SECONDS}.get(kind)
         return SignedUpload(**signed, max_bytes=max_mb * 1024 * 1024, max_seconds=seconds)
 
-    async def _verified_asset(self, user: User, *, public_id: str, kind: str, version: Optional[int] = None, signature: Optional[str] = None) -> dict:
+    async def _verified_asset(self, user: User, *, public_id: str, kind: str, version: Optional[int] = None, signature: Optional[str] = None, max_audio_s: Optional[int] = None) -> dict:
         from app.providers.media import cloudinary_assets as assets
 
         if not md.owns_public_id(public_id, settings.CLOUDINARY_MOMENTS_FOLDER, user.id):
@@ -122,7 +123,7 @@ class MomentsService:
             raise ValidationAppError("The upload was not found. Please upload it again.")
         size, duration = int(info.get("bytes") or 0), float(info.get("duration") or 0)
         limits = {"image": settings.MOMENTS_MAX_IMAGE_MB, "video": settings.MOMENTS_MAX_VIDEO_MB, "audio": 10}
-        too_long = (kind == "video" and duration > settings.MOMENTS_MAX_VIDEO_SECONDS) or (kind == "audio" and duration > settings.MOMENTS_MAX_VOICE_COMMENT_SECONDS)
+        too_long = (kind == "video" and duration > settings.MOMENTS_MAX_VIDEO_SECONDS) or (kind == "audio" and duration > (max_audio_s or settings.MOMENTS_MAX_VOICE_COMMENT_SECONDS))
         if size > limits[kind] * 1024 * 1024 or too_long:
             await assets.delete_asset(public_id, md.resource_type_for(kind))
             raise ValidationAppError("That file is too large or too long.")
@@ -159,6 +160,17 @@ class MomentsService:
             if owns is None:
                 raise ValidationAppError("You can only link your own trip.")
         verified = [await self._verified_asset(user, public_id=m.public_id, kind=m.kind, version=m.version, signature=m.signature) for m in p.media]
+        sound_fields: dict = {}
+        if p.sound is not None:
+            s = p.sound
+            if s.source == "upload":
+                info = await self._verified_asset(user, public_id=s.public_id, kind="audio", version=s.version, signature=s.signature, max_audio_s=settings.MOMENTS_MAX_SOUND_SECONDS)
+                sound_fields = {"sound_public_id": info["public_id"], "sound_source": "upload"}
+            else:
+                if not is_jamendo_audio_url(s.url or ""):
+                    raise ValidationAppError("That sound is not from the sound library.")
+                sound_fields = {"sound_url": s.url, "sound_source": "online"}
+            sound_fields.update(sound_title=(s.title or "").strip()[:160] or None, sound_start_s=s.start_s, sound_volume=s.volume)
         caption = (p.caption or "").strip() or None
         language = (await self._detect_language(caption)) or p.language      # what the words are really written in, so readers can be offered a translation
 
@@ -166,7 +178,7 @@ class MomentsService:
             author_id=user.id, caption=caption, hashtags=extract_hashtags(p.caption), place_name=p.place_name,
             place_lat=p.place_lat if p.place_name else None, place_lng=p.place_lng if p.place_name else None,
             destination=p.destination, country_code=p.country_code, trip_id=p.trip_id, language=language, visibility=p.visibility,
-            allow_comments=p.allow_comments, status="pending", sensitivity="none",
+            allow_comments=p.allow_comments, status="pending", sensitivity="none", **sound_fields,
             duration_s=next((float(v.get("duration") or 0) for m, v in zip(p.media, verified) if m.kind == "video"), None),
         )
         self.db.add(moment)
@@ -259,12 +271,15 @@ class MomentsService:
         if m is None or m.author_id != user.id:
             raise NotFoundError("Moment not found.")
         media = (await self.db.execute(select(MomentMedia).where(MomentMedia.moment_id == m.id))).scalars().all()
+        sound_id = m.sound_public_id if m.sound_source == "upload" else None
         await self.db.delete(m)
         await self.db.commit()
         from app.providers.media import cloudinary_assets as assets
 
         for item in media:                      # best effort: the post is already gone for everyone
             await assets.delete_asset(item.public_id, md.resource_type_for(item.kind))
+        if sound_id:
+            await assets.delete_asset(sound_id, md.resource_type_for("audio"))
 
     # ------------------------------------------------------------------ reading
     async def get_moment(self, user: User, moment_id: uuid.UUID, *, reveal: bool = False) -> MomentOut:
@@ -290,12 +305,22 @@ class MomentsService:
             out.append(MomentOut(
                 id=m.id, author=_author(authors[m.author_id], m.author_id in following), caption=m.caption, hashtags=list(m.hashtags or []),
                 place_name=m.place_name, place_lat=m.place_lat, place_lng=m.place_lng, language=m.language, destination=m.destination, country_code=m.country_code,
-                media=[self._media_out(i, hidden) for i in media_by.get(m.id, [])], visibility=m.visibility, status=m.status if mine else None,
+                media=[self._media_out(i, hidden) for i in media_by.get(m.id, [])], sound=self._sound_out(m), visibility=m.visibility, status=m.status if mine else None,
                 sensitive=m.sensitivity == "sensitive", sensitive_labels=list(m.sensitive_labels or []), allow_comments=m.allow_comments,
                 like_count=m.like_count, comment_count=m.comment_count, view_count=m.view_count, share_count=m.share_count,
                 liked_by_me=m.id in liked, favorited_by_me=m.id in favorited, is_mine=mine, published_at=m.published_at, created_at=m.created_at,
             ))
         return out
+
+    @staticmethod
+    def _sound_out(m: Moment) -> Optional[SoundOut]:
+        if m.sound_source == "upload" and m.sound_public_id:
+            url = md.audio_url(settings.CLOUDINARY_CLOUD_NAME, m.sound_public_id)
+        elif m.sound_source == "online" and m.sound_url:
+            url = m.sound_url
+        else:
+            return None
+        return SoundOut(url=url, title=m.sound_title, source=m.sound_source, start_s=m.sound_start_s or 0, volume=m.sound_volume if m.sound_volume is not None else 100)
 
     @staticmethod
     def _media_out(item: MomentMedia, hidden: bool) -> MediaOut:

@@ -58,17 +58,44 @@ def _send_one(endpoint: str, p256dh: str, auth: str, payload: str) -> int:
         return -1
 
 
+def library_installed() -> bool:
+    try:
+        import pywebpush  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 async def send_to_user(
     user_id: uuid.UUID, *, title: str, body: str, link: Optional[str] = None, tag: Optional[str] = None, kind: str = "notification"
 ) -> int:
     """Send one banner to every device of this person. Returns how many were delivered. Never raises."""
+    delivered, _devices, _statuses = await _deliver(user_id, title=title, body=body, link=link, tag=tag, kind=kind)
+    return delivered
+
+
+async def send_test(user_id: uuid.UUID) -> dict:
+    """A sample banner plus an explanation of why it did or did not arrive (server keys, library, devices, the push service's answer)."""
+    info: dict = {"server_enabled": push_enabled(), "library_installed": library_installed(), "devices": 0, "delivered": 0, "statuses": []}
+    if not info["server_enabled"] or not info["library_installed"]:
+        return info
+    delivered, devices, statuses = await _deliver(
+        user_id, title="TourWayva", body="Notifications are on. You'll see likes, follows, messages and trip reminders here.", link="/app/notifications", tag="test", kind="test")
+    info.update(delivered=delivered, devices=devices, statuses=statuses)
+    return info
+
+
+async def _deliver(
+    user_id: uuid.UUID, *, title: str, body: str, link: Optional[str] = None, tag: Optional[str] = None, kind: str = "notification"
+) -> tuple[int, int, list[int]]:
+    """Returns (delivered, devices, the HTTP status each push service answered with: 0 = library missing, -1 = network or key error)."""
     if not push_enabled():
-        return 0
+        return 0, 0, []
     try:
         async with AsyncSessionLocal() as db:
             subs = (await db.execute(select(PushSubscription).where(PushSubscription.user_id == user_id))).scalars().all()
             if not subs:
-                return 0
+                return 0, 0, []
             payload = json.dumps({"title": title[:120], "body": body[:240], "url": link or "/app/notifications", "tag": tag or kind, "kind": kind})
             results = await asyncio.gather(*(asyncio.to_thread(_send_one, s.endpoint, s.p256dh, s.auth, payload) for s in subs))
             delivered = 0
@@ -94,7 +121,7 @@ async def send_to_user(
             if gone:
                 await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
             await db.commit()
-            return delivered
+            return delivered, len(subs), [int(s) for s in results]
     except Exception:  # noqa: BLE001 - push must never break the request that raised the notification
         logger.warning("web_push_failed", exc_info=True)
-        return 0
+        return 0, 0, []
