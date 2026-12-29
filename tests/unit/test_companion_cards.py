@@ -41,8 +41,8 @@ def test_photo_tool_is_read_only_and_limited_to_the_intents_that_need_it():
     schema = next(s for s in tools.TOOL_SCHEMAS if s["function"]["name"] == "show_place_photos")
     assert schema["function"]["parameters"]["required"] == ["queries"]
     allowed = {i for i, names in INTENT_TOOLS.items() if "show_place_photos" in names}
-    assert Intent.ITINERARY_EDIT not in allowed and Intent.ACCOUNT_QUERY not in allowed and Intent.CURRENCY_QUERY not in allowed
-    assert {Intent.GENERAL_TRAVEL, Intent.DISCOVERY, Intent.TRIP_QUERY} <= allowed
+    assert Intent.ACCOUNT_QUERY not in allowed and Intent.CURRENCY_QUERY not in allowed
+    assert {Intent.GENERAL_TRAVEL, Intent.DISCOVERY, Intent.TRIP_QUERY, Intent.ITINERARY_EDIT} <= allowed
 
 
 def test_photo_tool_attaches_distinct_photos_up_to_the_limit_and_survives_failures(monkeypatch):

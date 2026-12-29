@@ -35,7 +35,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.constants import TripItemType, TripMemberRole, TripStatus
@@ -187,6 +187,10 @@ class TripCost(UUIDPKMixin, TimestampMixin, Base):
     description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     amount: Mapped[float] = mapped_column(Float, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    # Group expenses. NULL paid_by means whoever added it. NULL/empty split_between means the cost is not shared,
+    # so entries made before splitting existed never create a debt.
+    paid_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    split_between: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
 
 
 class TripRoute(UUIDPKMixin, TimestampMixin, Base):

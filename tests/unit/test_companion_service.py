@@ -100,6 +100,10 @@ def companion_env(monkeypatch):
             log.features_checked.append(flag)
             return flag not in _Entitlements.denied
 
+        async def resolve_all(self, user_id):
+            log.features_checked.extend(FeatureFlag)
+            return {f.value: f not in _Entitlements.denied for f in FeatureFlag}, "test"
+
     class _Prefs:
         def __init__(self, db):
             pass
@@ -125,7 +129,7 @@ def _companion(llm, *, trip_id=None, facts=("likes museums",)):
     service.llm, service._runner = llm, _local_runner
     recorded = []
 
-    async def record(user, state):
+    async def record(user, state, **_):
         recorded.append(state)
 
     service._record_turn = record
@@ -135,7 +139,7 @@ def _companion(llm, *, trip_id=None, facts=("likes museums",)):
 
 
 def _user():
-    return NS(id=uuid.uuid4(), language="en", currency="EUR")
+    return NS(id=uuid.uuid4(), language="en", currency="EUR", is_guest=False, first_name="Ada")
 
 
 def test_a_turn_routes_answers_persists_and_records_the_routing_decision(companion_env):
@@ -318,7 +322,7 @@ class _RevisionEnv:
             async def llm_call(messages, temperature, max_tokens):
                 return env.llm_replies.pop(0) if len(env.llm_replies) > 1 else env.llm_replies[0]
 
-            return NS(geocode=geocode, llm=llm_call)
+            return NS(opening_hours=None, opening_hours_enabled=False, max_opening_hours_lookups=0, opening_hours_timeout_seconds=1.0, geocode=geocode, llm=llm_call)
 
         class _Entitlements:
             def __init__(self, db):

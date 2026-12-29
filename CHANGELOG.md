@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 0 checkpoint (2026-12-29)
+
+Fixed: hotel replacement crashed on every request (missing fields on the offer object).
+Security: rate limits and login lockout keep working without Redis; lockout is per account and network
+(account-wide cap of 50); size limit applies to uploads with no declared size; vulnerable packages upgraded.
+Cleanup: removed "copy" files; updated outdated tests; added CI.
+Still open: see PHASE0_STATUS.md.
+
 ## Moment sounds, push diagnostics (migration 0038)
 
 - Moments can carry a sound over a photo, words or a video: an uploaded audio file (signed upload with `purpose: "sound"`, up to `MOMENTS_MAX_SOUND_SECONDS`) or an online track from Jamendo (`GET /moments/sounds/search`, needs `JAMENDO_CLIENT_ID`; only Jamendo's own hosts are accepted). New columns `sound_*` on `moments`; `MomentOut.sound`. Check Jamendo's licence before commercial use.

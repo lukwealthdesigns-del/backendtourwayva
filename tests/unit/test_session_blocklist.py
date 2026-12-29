@@ -130,11 +130,11 @@ def test_revoke_session_blocklists_the_session_id(monkeypatch, fake_redis):
     import app.modules.users.service as users_service_module
 
     session_id = uuid.uuid4()
-    user_id = uuid.uuid4()
+    user_id = owner_id = uuid.uuid4()
 
     class _FakeSession:
         id = session_id
-        user_id = user_id
+        user_id = owner_id
         revoked_at = None
         revoked_reason = None
 
@@ -165,11 +165,11 @@ def test_logout_blocklists_the_sessions_id(monkeypatch, fake_redis):
     import app.modules.auth.service as auth_service_module
 
     session_id = uuid.uuid4()
-    user_id = uuid.uuid4()
+    user_id = owner_id = uuid.uuid4()
 
     class _FakeSession:
         id = session_id
-        user_id = user_id
+        user_id = owner_id
         revoked_at = None
         revoked_reason = None
 

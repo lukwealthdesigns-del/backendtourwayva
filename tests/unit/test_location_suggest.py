@@ -77,7 +77,7 @@ def test_service_suggest_caches_by_normalized_query(monkeypatch):
             return [GeocodeResult("Lagos, Nigeria", 6.5, 3.4, "NG", "Lagos", "Lagos", "fake")]
 
     monkeypatch.setattr(geocoding_service, "CacheService", FakeCache)
-    monkeypatch.setattr(geocoding_service, "_provider", FakeProvider())
+    monkeypatch.setattr(geocoding_service, "build_chain", lambda kind: [("opencage", FakeProvider())])
     svc = GeocodingService()
     first = _run(svc.suggest("  Lagos ", 6))
     second = _run(svc.suggest("lagos", 6))

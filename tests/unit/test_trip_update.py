@@ -108,7 +108,7 @@ def test_resending_the_same_dates_is_not_a_structural_change(monkeypatch):
     _run(svc, start_date=date(2030, 6, 1), end_date=date(2030, 6, 5), title="Same dates")
 
 
-def test_range_over_90_days_is_rejected(monkeypatch):
+def test_range_over_the_hard_limit_is_rejected(monkeypatch):
     svc, _ = _service(monkeypatch=monkeypatch)
     with pytest.raises(ValidationAppError):
-        _run(svc, end_date=date(2031, 1, 1))
+        _run(svc, end_date=date(2040, 1, 1))

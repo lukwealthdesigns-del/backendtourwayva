@@ -10,6 +10,7 @@ so a client can show "this saves you $120" without re-summing every item itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Optional
 
 
@@ -23,6 +24,10 @@ class HotelOffer:
     provider: str
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    offer_id: Optional[str] = None
+    check_in: Optional[date] = None
+    check_out: Optional[date] = None
+    kind: str = "inventory"   # "inventory" = live rooms and prices; "discovery" = a real place with no price
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routers import api_v1_router
+from app.core.body_limit import UndeclaredBodyLimit
 from app.core.config import settings
 from app.core.error_utils import http_error_code, sanitize_validation_errors
 from app.core.exceptions import AppError
@@ -68,6 +69,9 @@ async def convert_unhandled_errors(request: Request, call_next):
         return await call_next(request)
     except Exception as exc:  # noqa: BLE001
         return await unhandled_exception_handler(request, exc)
+
+
+app.add_middleware(UndeclaredBodyLimit, max_bytes=lambda: settings.MAX_REQUEST_BODY_MB * 1024 * 1024)
 
 
 @app.middleware("http")

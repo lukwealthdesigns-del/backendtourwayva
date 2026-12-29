@@ -30,6 +30,8 @@ class TripCostCreateRequest(BaseModel):
     description: Optional[str] = Field(default=None, max_length=255)
     amount: float = Field(..., gt=0)
     currency: str = Field(..., min_length=3, max_length=3)
+    paid_by: Optional[uuid.UUID] = None                      # default: the person adding it
+    split_between: Optional[list[uuid.UUID]] = Field(default=None, max_length=100)   # empty = not shared
 
 
 class TripCostResponse(BaseModel):
@@ -40,9 +42,34 @@ class TripCostResponse(BaseModel):
     description: Optional[str] = None
     amount: float
     currency: str
+    paid_by: Optional[uuid.UUID] = None
+    split_between: Optional[list[uuid.UUID]] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ExpensePerson(BaseModel):
+    user_id: uuid.UUID
+    name: str
+    is_me: bool = False
+
+
+class Repayment(BaseModel):
+    from_user_id: uuid.UUID
+    to_user_id: uuid.UUID
+    amount: float
+
+
+class CurrencyBalances(BaseModel):
+    currency: str
+    net: dict[uuid.UUID, float]           # positive = is owed money
+    repayments: list[Repayment]
+
+
+class TripBalancesResponse(BaseModel):
+    people: list[ExpensePerson]           # trip members, plus anyone who still has a balance
+    currencies: list[CurrencyBalances]
 
 
 class TripCostSummaryResponse(BaseModel):

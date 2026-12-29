@@ -167,7 +167,7 @@ class Env:
     def service(self):
         service = FlightBookingService.__new__(FlightBookingService)
         service.db, service.repo = _FakeDB(), service_module.TripRepository(None)
-        service._flight_provider = self.flight_provider
+        service._flight_provider = service._injected_provider = self.flight_provider
         return service
 
 

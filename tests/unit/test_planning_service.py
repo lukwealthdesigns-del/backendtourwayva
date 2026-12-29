@@ -316,6 +316,7 @@ def _persistence(trip, repo, monkeypatch):
 
     monkeypatch.setattr(persistence_module, "ItineraryService", _FakeItinerary)
     persist = PlanningPersistence.__new__(PlanningPersistence)
+    persist.partial, persist.day_offset, persist.after_save = False, 0, None
     persist.db, persist.trip_id, persist.actor_id, persist.repo = _FakeDB(), trip.id, uuid.uuid4(), repo
     persist.commit = True
     return persist, calls
@@ -539,6 +540,11 @@ def test_a_lapsed_plan_becomes_a_failed_job_with_a_clear_code_and_frees_the_lock
     monkeypatch.setattr(settings, "PLANNING_EXECUTION", "inline")
     env = _ExecuteEnv(monkeypatch, denied={FeatureFlag.PLANNER: ForbiddenError("no planner")})
     env.service.trips = _FakeTrips()
+
+    async def within_limits(trip, user_id, from_day):
+        return None
+
+    env.service._enforce_plan = within_limits
     job = _run(env.service.start(trip_id=env.trip.id, user=env.user, request=REQUEST, idempotency_key=None))
     assert job["status"] == "failed" and job["error"]["code"] == "forbidden" and job["error"]["retryable"] is False
     assert not [k for k in redis if k.startswith("planning:lock:")]

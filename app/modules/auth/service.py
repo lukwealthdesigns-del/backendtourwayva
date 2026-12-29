@@ -229,7 +229,7 @@ class AuthService:
         by_username = "@" not in email.lstrip("@") or email.startswith("@")
         lockout_key = email.lower().lstrip("@") if by_username else email.lower()   # same bucket however it is typed
 
-        if await is_login_locked_out(lockout_key):
+        if await is_login_locked_out(lockout_key, ip_address):
             raise RateLimitedError(
                 "Too many failed login attempts. Please wait 15 minutes and try again, "
                 "or reset your password."
@@ -239,12 +239,12 @@ class AuthService:
         # Failures count against the ACCOUNT (its email) as well as the identifier typed, so alternating between the
         # email and the username cannot double the number of guesses.
         account_key = user.email.lower() if user is not None else None
-        if account_key and account_key != lockout_key and await is_login_locked_out(account_key):
+        if account_key and account_key != lockout_key and await is_login_locked_out(account_key, ip_address):
             raise RateLimitedError("Too many failed login attempts. Please wait 15 minutes and try again, or reset your password.")
         if user is None or user.password_hash is None or not await averify_password(password, user.password_hash):
-            await record_failed_login(lockout_key)
+            await record_failed_login(lockout_key, ip_address)
             if account_key and account_key != lockout_key:
-                await record_failed_login(account_key)
+                await record_failed_login(account_key, ip_address)
             await security_service.record_login_attempt(
                 email=email[:254], ip_address=ip_address, success=False, user_agent=user_agent
             )

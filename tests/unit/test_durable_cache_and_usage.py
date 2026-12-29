@@ -219,7 +219,7 @@ def test_geocoding_service_falls_back_to_the_durable_cache_before_the_live_provi
     monkeypatch.setattr(geocoding_module.CacheService, "get_json", staticmethod(redis_get))
     monkeypatch.setattr(geocoding_module.CacheService, "set_json", staticmethod(redis_set))
     monkeypatch.setattr(geocoding_module.durable_cache, "get_geocode", durable_get)
-    monkeypatch.setattr(geocoding_module, "_provider", DeadProvider())
+    monkeypatch.setattr(geocoding_module, "build_chain", lambda kind: [("dead", DeadProvider())])
 
     response = _run(geocoding_module.GeocodingService().forward_geocode("Paris"))
     assert response.source == "cache" and response.formatted_address == "Paris, France"

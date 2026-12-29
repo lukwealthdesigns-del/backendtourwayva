@@ -166,7 +166,8 @@ def _present(monkeypatch, trip, membership, generation=None, timezone_name="UTC"
 
 
 def test_presenter_fills_status_bucket_and_updated_at(monkeypatch):
-    resp = _present(monkeypatch, _trip(), SimpleNamespace(archived_at=None))
+    today = date.today()      # relative to the real clock, so the test cannot expire
+    resp = _present(monkeypatch, _trip(start=today + timedelta(days=5), end=today + timedelta(days=9)), SimpleNamespace(archived_at=None))
     assert (resp.display_status, resp.bucket, resp.is_archived, resp.generation) == ("upcoming", "upcoming", False, None)
     assert resp.updated_at == NOW and resp.status == TripStatus.PLANNED
 

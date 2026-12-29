@@ -22,6 +22,8 @@ def _run(coro):
 
 OFFER = HotelOffer(hotel_id="HX2", hotel_name="Hotel Lumiere", room_description="Deluxe room",
                    price_total=200.0, currency="EUR", provider="amadeus", latitude=48.86, longitude=2.35)
+# The service reads the provider response, which also carries the stay dates and kind.
+OFFER_RESPONSE = NS(**{**OFFER.__dict__, "check_in": date(2026, 10, 1), "check_out": date(2026, 10, 5)})
 
 
 # ---------------------------------------------------------------------------
@@ -48,7 +50,7 @@ def test_build_replacement_carries_provider_identity_and_location():
 
 def test_build_replacement_with_no_rate_falls_back_to_the_offers_own_currency():
     plan = build_replacement(OFFER, trip_currency="USD", rate=None)
-    assert plan.currency == "EUR" and plan.estimated_cost == 0.0        # honestly unpriced, not a fabricated 0-cost claim
+    assert plan.currency == "EUR" and plan.estimated_cost is None      # honestly unpriced, not a fabricated 0-cost claim
 
 
 def test_cost_delta_reports_the_difference_and_is_none_when_either_side_is_unknown():
@@ -94,7 +96,7 @@ class Env:
                        provider="amadeus", external_id="HX1", source="provider", booking_link="https://x",
                        image_url=None, latitude=48.85, longitude=2.34)
         self.repo = _FakeItemRepo(self.item, self.day)
-        self.rate, self.offer, self.offer_error, self.access_ok = rate, offer or OFFER, offer_error, access_ok
+        self.rate, self.offer, self.offer_error, self.access_ok = rate, offer or OFFER_RESPONSE, offer_error, access_ok
         self.image_calls = []
         env = self
 
@@ -147,7 +149,7 @@ class Env:
 
 
 def test_a_successful_replacement_recalculates_cost_and_snapshots_a_version(monkeypatch):
-    env = Env(monkeypatch, offer=NS(**{**OFFER.__dict__, "price_total": 200.0, "currency": "EUR"}), rate=1.1, trip_currency="USD")
+    env = Env(monkeypatch, offer=NS(**{**OFFER_RESPONSE.__dict__, "price_total": 200.0, "currency": "EUR"}), rate=1.1, trip_currency="USD")
     result = _run(env.service().replace(trip_id=env.trip.id, item_id=env.item.id, new_hotel_id="HX2", user_id=uuid.uuid4()))
     assert result.previous_cost == 600.0 and result.new_cost == 220.0 and result.currency == "USD"
     assert result.cost_delta == -380.0 and result.version_number == 7

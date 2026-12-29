@@ -143,7 +143,7 @@ def test_amadeus_404_is_not_found_not_a_provider_failure(monkeypatch):
     _patch_client(monkeypatch, amadeus_module, [])
 
     class NotFoundClient(_FakeAsyncClient):
-        async def request(self, method, url, params=None, headers=None):
+        async def request(self, method, url, params=None, headers=None, json=None):
             return httpx.Response(404, json={}, request=httpx.Request(method, url))
 
     monkeypatch.setattr(amadeus_module, "httpx", NS(AsyncClient=lambda **k: NotFoundClient([]),
@@ -171,7 +171,7 @@ def test_different_amadeus_resources_have_independent_circuits(monkeypatch):
     monkeypatch.setattr(amadeus_module.AmadeusClient, "_get_access_token", fake_token)
 
     class FailingClient(_FakeAsyncClient):
-        async def request(self, method, url, params=None, headers=None):
+        async def request(self, method, url, params=None, headers=None, json=None):
             request = httpx.Request(method, url)
             raise httpx.HTTPStatusError("x", request=request, response=httpx.Response(503, request=request))
 

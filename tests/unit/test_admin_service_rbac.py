@@ -318,7 +318,7 @@ def test_updating_a_role_replaces_permissions_and_audits_the_diff_but_never_the_
                                        description="Finance (limited)"))
     assert summary.permissions == {"users:view", "audit:view"} and role.description == "Finance (limited)"
     meta = store.audit[-1].extra_metadata
-    assert meta["added"] == ["audit:view"] and set(meta["removed"]) == {"analytics:view", "payments:view", "plans:manage"}
+    assert meta["added"] == ["audit:view"] and set(meta["removed"]) == {"analytics:view", "payments:view", "payments:refund", "plans:manage"}
     with pytest.raises(ValidationAppError, match="cannot be edited"):
         _run(service.update_role(actor_id=boss.user_id, role_id=store.role("super_admin").id, permissions=[]))
     with pytest.raises(NotFoundError):

@@ -8,11 +8,10 @@ or token-bucket algorithm would smooth out edge-of-window bursts, but
 fixed-window is the standard starting point and is what most rate
 limiters ship with first.
 
-Like CacheService, this NEVER raises on Redis unavailability for the
-check itself — if Redis is down, rate limiting fails open (allows the
-request) rather than taking the whole API down over a
-non-load-bearing dependency. Redis being unreachable is a
-degraded-mode condition, not a reason to 500 every request.
+Like CacheService, this never raises when Redis is unavailable. Instead of
+letting everything through, it falls back to a counter held in this process:
+limits then apply per server instance rather than across all of them, but
+they never switch off.
 """
 from __future__ import annotations
 
@@ -28,6 +27,35 @@ from app.core.logging import get_logger
 from app.services.cache_service import _note_redis_failure, _redis_paused  # dev only: skip a Redis that is known to be down
 
 logger = get_logger(__name__)
+
+# Used only while Redis is unreachable. {key: (expires_at, {field: count})}
+_local: dict[str, tuple[float, dict[str, int]]] = {}
+_LOCAL_MAX_KEYS = 50_000
+
+
+def _local_entry(key: str, window_seconds: int) -> dict[str, int]:
+    now = time.monotonic()
+    entry = _local.get(key)
+    if entry is None or entry[0] <= now:
+        if len(_local) >= _LOCAL_MAX_KEYS:        # bounded memory: drop expired entries, then the oldest
+            for stale in [k for k, (expires, _) in _local.items() if expires <= now]:
+                _local.pop(stale, None)
+            while len(_local) >= _LOCAL_MAX_KEYS:
+                _local.pop(next(iter(_local)))
+        entry = (now + window_seconds, {})
+        _local[key] = entry
+    return entry[1]
+
+
+def _local_peek(key: str) -> dict[str, int]:
+    entry = _local.get(key)
+    return entry[1] if entry and entry[0] > time.monotonic() else {}
+
+
+def _local_incr(key: str, field: str, window_seconds: int) -> int:
+    counts = _local_entry(key, window_seconds)
+    counts[field] = counts.get(field, 0) + 1
+    return counts[field]
 
 _redis_client: Optional[aioredis.Redis] = None
 
@@ -49,20 +77,22 @@ class RateLimitResult:
 async def check_rate_limit(*, key: str, max_requests: int, window_seconds: int) -> RateLimitResult:
     """Increments the counter for `key` in the current fixed window
     and reports whether the caller is still within `max_requests`.
-    Fails open (allowed=True) if Redis is unreachable."""
+    Falls back to a per-process counter if Redis is unreachable."""
     window_id = int(time.time()) // window_seconds
     redis_key = f"ratelimit:{key}:{window_id}"
 
-    if _redis_paused():
-        return RateLimitResult(allowed=True, remaining=max_requests, retry_after_seconds=0)
-    try:
-        client = _get_client()
-        count = await client.incr(redis_key)
-        if count == 1:
-            await client.expire(redis_key, window_seconds)
-    except Exception as exc:  # noqa: BLE001
-        _note_redis_failure("rate_limit_check_failed_open", key, exc)
-        return RateLimitResult(allowed=True, remaining=max_requests, retry_after_seconds=0)
+    count: Optional[int] = None
+    if not _redis_paused():
+        try:
+            client = _get_client()
+            count = await client.incr(redis_key)
+            if count == 1:
+                await client.expire(redis_key, window_seconds)
+        except Exception as exc:  # noqa: BLE001
+            _note_redis_failure("rate_limit_check_fell_back_to_local", key, exc)
+            count = None
+    if count is None:
+        count = _local_incr(redis_key, "n", window_seconds)
 
     if count > max_requests:
         retry_after = window_seconds - (int(time.time()) % window_seconds)
@@ -83,45 +113,62 @@ async def enforce_rate_limit(*, key: str, max_requests: int, window_seconds: int
 
 
 # --- Failed-login abuse prevention (Blueprint §63: "repeated failed login") ---
+#
+# Two limits on one record per account. A single network gets 5 wrong guesses, so
+# a stranger cannot lock the real owner out by guessing 5 times. A much higher
+# account-wide cap still stops guessing that is spread across many networks.
 
 _FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
-_FAILED_LOGIN_MAX_ATTEMPTS = 5
+_FAILED_LOGIN_MAX_ATTEMPTS = 5            # per account and network
+_FAILED_LOGIN_MAX_ACCOUNT_ATTEMPTS = 50   # per account, all networks
+_TOTAL = "_total"
 
 
 def _failed_login_key(email: str) -> str:
-    return f"failed_login:{email.strip().lower()}"
+    return f"failed_logins:{email.strip().lower()}"
 
 
-async def record_failed_login(email: str) -> None:
-    if _redis_paused():
-        return
-    try:
-        client = _get_client()
-        key = _failed_login_key(email)
-        count = await client.incr(key)
-        if count == 1:
-            await client.expire(key, _FAILED_LOGIN_WINDOW_SECONDS)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("failed_login_tracking_failed", error=str(exc))
+def _over_limit(total: int, from_network: int) -> bool:
+    return total >= _FAILED_LOGIN_MAX_ACCOUNT_ATTEMPTS or from_network >= _FAILED_LOGIN_MAX_ATTEMPTS
+
+
+async def record_failed_login(email: str, ip_address: Optional[str] = None) -> None:
+    key, network = _failed_login_key(email), ip_address or "unknown"
+    if not _redis_paused():
+        try:
+            client = _get_client()
+            total = await client.hincrby(key, _TOTAL, 1)
+            await client.hincrby(key, network, 1)
+            if total == 1:
+                await client.expire(key, _FAILED_LOGIN_WINDOW_SECONDS)
+            return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("failed_login_tracking_fell_back_to_local", error=str(exc))
+    _local_incr(key, _TOTAL, _FAILED_LOGIN_WINDOW_SECONDS)
+    _local_incr(key, network, _FAILED_LOGIN_WINDOW_SECONDS)
 
 
 async def clear_failed_logins(email: str) -> None:
+    key = _failed_login_key(email)
+    _local.pop(key, None)
     if _redis_paused():
         return
     try:
-        client = _get_client()
-        await client.delete(_failed_login_key(email))
+        await _get_client().delete(key)
     except Exception as exc:  # noqa: BLE001
         logger.warning("failed_login_clear_failed", error=str(exc))
 
 
-async def is_login_locked_out(email: str) -> bool:
+async def is_login_locked_out(email: str, ip_address: Optional[str] = None) -> bool:
+    key, network = _failed_login_key(email), ip_address or "unknown"
+    local = _local_peek(key)
+    if _over_limit(local.get(_TOTAL, 0), local.get(network, 0)):
+        return True
     if _redis_paused():
         return False
     try:
-        client = _get_client()
-        raw = await client.get(_failed_login_key(email))
-        return raw is not None and int(raw) >= _FAILED_LOGIN_MAX_ATTEMPTS
+        total, from_network = await _get_client().hmget(key, [_TOTAL, network])
+        return _over_limit(int(total or 0), int(from_network or 0))
     except Exception as exc:  # noqa: BLE001
-        logger.warning("failed_login_check_failed_open", error=str(exc))
+        logger.warning("failed_login_check_fell_back_to_local", error=str(exc))
         return False

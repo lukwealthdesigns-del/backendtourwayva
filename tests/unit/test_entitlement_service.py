@@ -19,6 +19,9 @@ class _FakeDB:
     def __init__(self):
         self.commits = 0
 
+    async def get(self, model, key):
+        return None        # not a guest
+
     async def commit(self):
         self.commits += 1
 

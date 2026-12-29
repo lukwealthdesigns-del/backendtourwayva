@@ -31,6 +31,22 @@ class _FakeDB:
     def __init__(self):
         self.commits = 0
 
+    async def execute(self, statement):
+        class _NoRows:
+            def scalars(self):
+                return self
+
+            def all(self):
+                return []
+
+            def first(self):
+                return None
+
+            def __iter__(self):
+                return iter(())
+
+        return _NoRows()
+
     async def commit(self):
         self.commits += 1
 
@@ -147,7 +163,7 @@ def test_the_in_code_safety_net_skips_rows_the_query_returned_too_eagerly():
 
 def test_run_reports_every_step_and_runs_expiry_first():
     service = _lifecycle(_LifecycleRepo(trials=[_trial(2)], ended=[_trial(-1)], sub_reminders=[_sub(2)], sub_expire=[_sub(-3)]))
-    assert _run(service.run()) == {"subscriptions_expired": 1, "trial_reminders": 1, "trials_ended": 1, "subscription_reminders": 1}
+    assert _run(service.run()) == {"subscriptions_expired": 1, "trial_reminders": 1, "trials_ended": 1, "subscription_reminders": 1, "trip_reminders": 0}
     assert service.notifications.sent[0].title == "Your plan has ended"
 
 
@@ -331,7 +347,7 @@ def test_every_scheduled_task_exists():
 
     source = (WORKERS / "maintenance_tasks.py").read_text()
     scheduled = set(re.findall(r'"task":\s*"([\w.]+)"', source))
-    assert len(scheduled) == 5, scheduled
+    assert len(scheduled) == 7, scheduled
     assert scheduled <= _registered_task_names()
 
 

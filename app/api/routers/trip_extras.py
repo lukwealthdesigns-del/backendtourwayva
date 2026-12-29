@@ -15,6 +15,7 @@ from app.modules.trips.extras_schemas import (
     TripCostCreateRequest,
     TripCostResponse,
     TripCostSummaryResponse,
+    TripBalancesResponse,
     TripNoteCreateRequest,
     TripNoteResponse,
     TripRouteRequest,
@@ -105,6 +106,16 @@ async def get_trip_cost_summary(
     db: AsyncSession = Depends(get_db),
 ):
     return await TripExtrasService(db).get_cost_summary(trip_id=trip_id, user_id=current_user.id)
+
+
+@router.get("/{trip_id}/costs/balances", response_model=TripBalancesResponse)
+async def get_trip_balances(
+    trip_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Who owes whom for the trip's shared costs, per currency."""
+    return await TripExtrasService(db).get_balances(trip_id=trip_id, user_id=current_user.id)
 
 
 @router.delete("/costs/{cost_id}", status_code=status.HTTP_204_NO_CONTENT)

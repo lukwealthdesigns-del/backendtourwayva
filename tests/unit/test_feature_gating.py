@@ -41,10 +41,11 @@ EXPECTED_GATES = {
     "sharing.py": {"create_share_link": {"COLLABORATION"}},
     # Moments: everything is gated except removing your OWN content (delete_moment, delete_comment), which must always work.
     "moments.py": {name: {"MOMENTS"} for name in (
-        "sign_upload", "create_moment", "get_feed", "gif_search", "gif_trending", "get_profile", "get_user_moments", "get_followers",
+        "sign_upload", "create_moment", "get_feed", "gif_search", "gif_trending", "sound_search", "get_profile", "get_user_moments", "get_followers",
         "get_following", "follow_user", "unfollow_user", "block_user", "unblock_user", "like_comment", "unlike_comment", "get_moment",
         "update_moment", "reveal_moment", "like_moment", "unlike_moment", "record_view", "share_moment", "report_moment",
-        "list_comments", "add_comment")},
+        "list_comments", "add_comment",
+        "my_favorites", "my_blocked_people", "favorite_moment", "unfavorite_moment", "translate_moment")},
 }
 # Deliberately unauthenticated: the auth flows themselves and the signature-authenticated webhook.
 PUBLIC_ENDPOINTS = {
@@ -57,6 +58,7 @@ PUBLIC_ENDPOINTS = {
     # Guest sessions authenticate by their own header/cookie, a trip shared by link is read-only for anyone, and place photos are image bytes.
     ("guest.py", "create_guest_session"), ("guest.py", "guest_session_status"), ("guest.py", "update_guest_preferences"),
     ("sharing.py", "read_public_trip"), ("sharing.py", "report_public_trip"), ("places.py", "place_photo"),
+    ("moments.py", "public_moment"), ("auth.py", "email_available"),
     ("telemetry.py", "report_vital"),       # real-user speed numbers from the app: anonymous, tiny, rate limited per IP
     ("i18n.py", "get_ui_translation"),      # the language picker runs before an account exists; the endpoint only serves an allowlisted language and is rate limited
 

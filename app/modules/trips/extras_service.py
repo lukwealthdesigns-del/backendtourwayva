@@ -16,8 +16,12 @@ import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models.user import User
+from app.modules.trips.expense_split import balances, settle
+from app.modules.trips.extras_schemas import CurrencyBalances, ExpensePerson, Repayment, TripBalancesResponse
 from app.core.constants import TripMemberRole
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationAppError
 from app.db.models.trip import TripCost, TripNote, TripRoute
@@ -69,9 +73,16 @@ class TripExtrasService:
 
     async def add_cost(self, *, trip_id: uuid.UUID, user_id: uuid.UUID, payload: TripCostCreateRequest) -> TripCost:
         await self.trip_service.get_trip_authorized(trip_id=trip_id, user_id=user_id)
+        paid_by = payload.paid_by or user_id
+        shared = list(dict.fromkeys(payload.split_between or []))
+        if payload.paid_by or shared:
+            members = {m.user_id for m in await self.trip_service.repo.list_members(trip_id)}
+            if not {paid_by, *shared} <= members:
+                raise ValidationAppError("Only people on this trip can pay for or share a cost.")
         cost = TripCost(
             trip_id=trip_id, added_by=user_id, category=payload.category,
             description=payload.description, amount=payload.amount, currency=payload.currency.upper(),
+            paid_by=paid_by, split_between=[str(u) for u in shared] or None,
         )
         await self.repo.create_cost(cost)
         await self.db.commit()
@@ -109,6 +120,28 @@ class TripExtrasService:
             totals_by_currency=dict(totals),
             budget_amount=trip.budget_amount,
             budget_currency=trip.budget_currency,
+        )
+
+    async def get_balances(self, *, trip_id: uuid.UUID, user_id: uuid.UUID) -> TripBalancesResponse:
+        await self.trip_service.get_trip_authorized(trip_id=trip_id, user_id=user_id)
+        costs = await self.repo.list_costs_for_trip(trip_id)
+        net = balances((c.amount, c.currency, str(c.paid_by or c.added_by), c.split_between) for c in costs)
+
+        ids = {m.user_id for m in await self.trip_service.repo.list_members(trip_id)}
+        ids |= {uuid.UUID(p) for per_currency in net.values() for p in per_currency}
+        rows = await self.db.execute(select(User.id, User.first_name, User.username).where(User.id.in_(ids)))
+        people = [ExpensePerson(user_id=i, name=(first or username), is_me=i == user_id) for i, first, username in rows.all()]
+
+        return TripBalancesResponse(
+            people=sorted(people, key=lambda p: (not p.is_me, p.name.lower())),
+            currencies=[
+                CurrencyBalances(
+                    currency=currency,
+                    net={uuid.UUID(p): v / 100 for p, v in per.items()},
+                    repayments=[Repayment(from_user_id=uuid.UUID(a), to_user_id=uuid.UUID(b), amount=v / 100) for a, b, v in settle(per)],
+                )
+                for currency, per in sorted(net.items()) if per
+            ],
         )
 
     # --- Routes (cache-first over MapsService) ---
