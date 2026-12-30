@@ -42,6 +42,8 @@ from typing import Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import TwoFactorRequiredError
+from app.modules.auth import mfa
 from app.core.config import settings
 from app.core.constants import AuthProvider, OTPPurpose, SecurityEventSeverity, UserStatus
 from app.core.exceptions import (
@@ -215,7 +217,8 @@ class AuthService:
     # ------------------------------------------------------------------
     # Login
     # ------------------------------------------------------------------
-    async def login(self, *, email: str, password: str, ip_address: Optional[str] = None, user_agent: Optional[str] = None) -> User:
+    async def login(self, *, email: str, password: str, ip_address: Optional[str] = None, user_agent: Optional[str] = None,
+                    totp_code: Optional[str] = None) -> User:
         """`email` may be an email address or a username (with or without a leading @)."""
         from app.core.rate_limit import clear_failed_logins, is_login_locked_out, record_failed_login
         from app.modules.security.service import SecurityService
@@ -260,6 +263,8 @@ class AuthService:
         if user.status in (UserStatus.SUSPENDED, UserStatus.DELETED):
             raise ForbiddenError("This account is not available.")
 
+        await self.require_second_factor(user, totp_code, ip_address=ip_address)
+
         await clear_failed_logins(lockout_key)
         if account_key and account_key != lockout_key:
             await clear_failed_logins(account_key)
@@ -279,6 +284,24 @@ class AuthService:
         await self.user_repo.save(user)
         await self.db.commit()
         return user
+
+    async def require_second_factor(self, user: User, code: Optional[str], *, ip_address: Optional[str] = None) -> None:
+        """Nothing to do unless the account has two-factor sign-in. Wrong codes count towards the lockout."""
+        if not mfa.is_enabled(user):
+            return
+        from app.core.rate_limit import is_login_locked_out, record_failed_login
+
+        key = user.email.lower()
+        if await is_login_locked_out(key, ip_address):
+            raise RateLimitedError("Too many failed login attempts. Please wait 15 minutes and try again.")
+        if not code:
+            raise TwoFactorRequiredError("Enter the code from your authenticator app.")
+        if not mfa.verify(user, code):
+            await record_failed_login(key, ip_address)
+            raise TwoFactorRequiredError("That code is not right. Try the current code from your authenticator app.",
+                                         details={"invalid_code": True})
+        await self.user_repo.save(user)
+        await self.db.commit()
 
     # ------------------------------------------------------------------
     # Password reset (OTP-based, no links) and change

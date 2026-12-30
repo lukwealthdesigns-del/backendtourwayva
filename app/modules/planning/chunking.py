@@ -83,6 +83,7 @@ def chunk_spec(spec: TripSpec, outline: dict[str, Any], start_day: int, end_day:
         travelers=spec.travelers,
         origin=spec.origin if start_day == 1 else None,
         budget_amount=amount, budget_currency=spec.budget_currency,
+        details=spec.details,
     )
 
 

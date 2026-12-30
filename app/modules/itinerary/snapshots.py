@@ -11,7 +11,7 @@ from app.core.constants import TripItemType
 
 _ITEM_FIELDS = (
     "title", "description", "location_name", "latitude", "longitude", "estimated_cost", "currency",
-    "provider", "source", "external_id", "booking_link", "image_url", "notes", "sort_order",
+    "provider", "source", "external_id", "booking_link", "image_url", "notes", "sort_order", "category",
 )
 
 

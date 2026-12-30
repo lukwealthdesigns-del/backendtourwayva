@@ -14,6 +14,9 @@ sent via Brevo is verified (see app.modules.auth.service).
 """
 from __future__ import annotations
 
+from sqlalchemy import BigInteger
+from sqlalchemy.dialects.postgresql import JSONB
+
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -79,6 +82,11 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     # JWTs are stateless, so revocation works by moving this forward
     # rather than maintaining a token blacklist.
     sessions_invalidated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Two-factor sign-in (app/modules/auth/mfa.py). The secret is encrypted.
+    totp_secret: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    totp_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    totp_last_step: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    totp_recovery_codes: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
 
     # --- Guest mode ---
     # A guest is a real, inactive-for-login user row created for one guest session so every existing service, ownership

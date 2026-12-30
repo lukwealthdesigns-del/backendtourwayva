@@ -37,6 +37,10 @@ class UUIDPKMixin:
 
 
 class TimestampMixin:
+    # Read database-generated values (updated_at) back in the same statement. Without this they are left
+    # unloaded after an update, and reading them in async code fails after the change has already been saved.
+    __mapper_args__ = {"eager_defaults": True}
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

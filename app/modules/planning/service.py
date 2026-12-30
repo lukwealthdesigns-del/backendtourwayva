@@ -503,6 +503,7 @@ class PlanningService:
         return TripSpec(
             destination=trip.destination, origin=trip.origin, start_date=trip.start_date, end_date=trip.end_date,
             travelers=trip.travelers, budget_amount=trip.budget_amount, budget_currency=trip.budget_currency,
+            details=getattr(trip, "details", None),
         )
 
     @staticmethod

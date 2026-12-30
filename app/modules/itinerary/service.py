@@ -20,8 +20,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationAppError
 from app.db.models.trip import Trip, TripDay, TripItem, TripVersion
+from app.modules.itinerary.ordering import apply_order, display_order, optimise, path_km
 from app.modules.itinerary.schemas import (
     ItineraryValidationResult,
     TripItemCreateRequest,
@@ -76,6 +77,8 @@ class ItineraryService:
             source="manual",
             sort_order=next_sort_order,
             notes=payload.notes,
+            category=payload.category,
+            image_url=payload.image_url,
         )
         await self.repo.add_item(item)
 
@@ -102,6 +105,33 @@ class ItineraryService:
         )
         await self.db.commit()
         return item, validation
+
+    async def reorder_day(self, *, day: TripDay, item_ids: list[uuid.UUID], actor_id: uuid.UUID) -> list[TripItem]:
+        """Set the whole day's order in one write (and one new version)."""
+        current = display_order(await self.repo.list_items_for_day(day.id))
+        by_id = {i.id: i for i in current}
+        if len(item_ids) != len(by_id) or set(item_ids) != set(by_id):
+            raise ValidationAppError("The day has changed since you loaded it. Refresh and try again.")
+        new = [by_id[i] for i in item_ids]
+        if [i.id for i in current] != item_ids:
+            apply_order(current, new)
+            for item in new:
+                await self.repo.save_item(item)
+            await self._snapshot_version(trip_id=day.trip_id, actor_id=actor_id,
+                                         change_summary=f"Reordered day {day.day_number}.")
+            await self.db.commit()
+        return new
+
+    async def suggest_order(self, *, day: TripDay) -> dict:
+        """A shorter order for the day. Changes nothing; apply it with reorder_day."""
+        current = display_order(await self.repo.list_items_for_day(day.id))
+        best = optimise(current)
+        return {
+            "item_ids": [i.id for i in best],
+            "before_km": round(path_km(current), 1),
+            "after_km": round(path_km(best), 1),
+            "changed": [i.id for i in best] != [i.id for i in current],
+        }
 
     async def delete_item(self, *, item: TripItem, actor_id: uuid.UUID) -> None:
         day = await self.repo.get_day(item.trip_day_id)

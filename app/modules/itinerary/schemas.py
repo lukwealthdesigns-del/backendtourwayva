@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, time
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -22,6 +22,8 @@ class TripItemCreateRequest(BaseModel):
     estimated_cost: Optional[float] = Field(default=None, ge=0)
     currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
     notes: Optional[str] = Field(default=None, max_length=2000)
+    category: Optional[Literal["place", "restaurant", "lodging", "flight", "train", "bus", "ferry", "cruise", "rental_car", "note"]] = None
+    image_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^https://")
 
     @model_validator(mode="after")
     def _times_valid(self) -> "TripItemCreateRequest":
@@ -45,12 +47,15 @@ class TripItemUpdateRequest(BaseModel):
     currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
     sort_order: Optional[int] = Field(default=None, ge=0)
     notes: Optional[str] = Field(default=None, max_length=2000)
+    category: Optional[Literal["place", "restaurant", "lodging", "flight", "train", "bus", "ferry", "cruise", "rental_car", "note"]] = None
+    image_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^https://")
 
 
 class TripItemResponse(BaseModel):
     id: uuid.UUID
     trip_day_id: uuid.UUID
     item_type: TripItemType
+    category: Optional[str] = None
     title: str
     description: Optional[str] = None
     location_name: Optional[str] = None

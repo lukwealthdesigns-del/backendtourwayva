@@ -3,6 +3,10 @@ from fastapi import APIRouter
 
 from app.api.routers.activities import router as activities_router
 from app.api.routers.admin import router as admin_router
+from app.api.routers.two_factor import router as two_factor_router
+from app.api.routers.trip_checklist import router as trip_checklist_router
+from app.api.routers.trip_sections import router as trip_sections_router
+from app.api.routers.explore import router as explore_router
 from app.api.routers.attachments import router as attachments_router
 from app.api.routers.auth import router as auth_router
 from app.api.routers.collaboration import router as collaboration_router
@@ -92,6 +96,10 @@ api_v1_router.include_router(entitlements_router)
 
 # --- Phase 7: Admin ---
 api_v1_router.include_router(admin_router)
+api_v1_router.include_router(two_factor_router)
+api_v1_router.include_router(trip_checklist_router)
+api_v1_router.include_router(trip_sections_router)
+api_v1_router.include_router(explore_router)
 
 # --- Phase 8: Notifications, Security, Analytics ---
 api_v1_router.include_router(notifications_router)

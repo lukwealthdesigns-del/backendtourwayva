@@ -29,7 +29,7 @@ EXPECTED_GATES = {
                    "upload_trip_pdf": {"PDF_EXPORT"}},
     "trip_extras.py": {"export_trip_pdf": {"PDF_EXPORT"}, "add_trip_note": {"PLANNER"}, "add_trip_cost": {"PLANNER"},
                        "calculate_trip_route": {"PLANNER"}},
-    "trips.py": {"update_trip": {"PLANNER"}, "create_trip": {"PLANNER"}, "add_trip_item": {"PLANNER"}, "update_trip_item": {"PLANNER"},
+    "trips.py": {"update_trip": {"PLANNER"}, "create_trip": {"PLANNER"}, "reorder_day": {"PLANNER"}, "optimised_order": {"PLANNER"}, "add_trip_item": {"PLANNER"}, "update_trip_item": {"PLANNER"},
                  "delete_trip_item": {"PLANNER"}, "restore_trip_version": {"PLANNER"}, "replace_hotel": {"PLANNER"},
                  "add_flight": {"PLANNER"}},
     "planning.py": {"regenerate_day": {"PLANNER"}, "generate_itinerary": {"PLANNER"}, "update_trip_preferences": {"PLANNER"}},

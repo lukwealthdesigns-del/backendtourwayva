@@ -99,6 +99,7 @@ class LoginRequest(BaseModel):
     email: Optional[EmailStr] = None
     identifier: Optional[str] = Field(default=None, min_length=1, max_length=254)
     password: str = Field(..., min_length=1, max_length=128)
+    totp_code: Optional[str] = Field(default=None, max_length=20)      # authenticator or recovery code
 
     @model_validator(mode="after")
     def _need_an_identity(self) -> "LoginRequest":
@@ -232,6 +233,7 @@ class GoogleAuthRequest(BaseModel):
     from Google Identity Services. It is verified server-side."""
 
     id_token: str = Field(..., min_length=20, max_length=4096)
+    totp_code: Optional[str] = Field(default=None, max_length=20)      # authenticator or recovery code
 
 
 class GooglePrefill(BaseModel):

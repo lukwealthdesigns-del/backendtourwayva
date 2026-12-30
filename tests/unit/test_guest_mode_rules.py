@@ -87,7 +87,7 @@ GUEST_OK = {
 }
 GUEST_ENDPOINTS = {
     ("trips", "PATCH", "/{trip_id}"), ("trips", "POST", ""), ("trips", "GET", ""), ("trips", "GET", "/{trip_id}"),
-    ("trips", "GET", "/{trip_id}/itinerary"), ("trips", "POST", "/days/{day_id}/items"), ("trips", "PATCH", "/items/{item_id}"),
+    ("trips", "GET", "/{trip_id}/itinerary"), ("trips", "POST", "/days/{day_id}/items"), ("trips", "PUT", "/days/{day_id}/order"), ("trips", "GET", "/days/{day_id}/optimised-order"), ("trips", "PATCH", "/items/{item_id}"),
     ("trips", "PUT", "/items/{item_id}/replace-hotel"), ("trips", "DELETE", "/items/{item_id}"),
     ("companion", "POST", "/conversations"), ("companion", "GET", "/conversations"),
     ("companion", "GET", "/conversations/{conversation_id}/messages"), ("companion", "POST", "/conversations/{conversation_id}/messages"),

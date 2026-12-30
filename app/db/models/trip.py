@@ -23,6 +23,7 @@ from datetime import date, datetime, time
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     Enum,
@@ -62,6 +63,8 @@ class Trip(UUIDPKMixin, TimestampMixin, Base):
     # AI-written summary of the trip (set by itinerary generation; user-editable later).
     overview: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     current_version_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # Who is going and how: {children, purpose, accessibility: [], stops: []}. Given to the planner.
+    details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     # Long trips only (more days than the full-detail limit): the whole-trip route plus which parts have a detailed plan
     # (modules/planning/outline.py). NULL for ordinary trips. Always assign a NEW dict: JSON columns do not track in-place edits.
     planning_outline: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
@@ -128,6 +131,8 @@ class TripItem(UUIDPKMixin, TimestampMixin, Base):
     external_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     booking_link: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # What the traveller added: lodging, train, ferry, rental_car ... (item_type stays the broad group).
+    category: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
 
 
 class TripVersion(UUIDPKMixin, TimestampMixin, Base):
@@ -191,6 +196,30 @@ class TripCost(UUIDPKMixin, TimestampMixin, Base):
     # so entries made before splitting existed never create a debt.
     paid_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     split_between: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+
+
+class TripChecklistItem(UUIDPKMixin, TimestampMixin, Base):
+    """A packing or to-do line shared by everyone on the trip."""
+
+    __tablename__ = "trip_checklist_items"
+
+    trip_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="packing")   # packing | todo
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    added_by: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class TripSection(UUIDPKMixin, TimestampMixin, Base):
+    """A section the travellers add themselves: a title with notes, a place and a picture."""
+
+    __tablename__ = "trip_sections"
+
+    trip_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    location_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
 
 class TripRoute(UUIDPKMixin, TimestampMixin, Base):

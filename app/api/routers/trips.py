@@ -14,6 +14,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pydantic import BaseModel, Field
 from app.api.dependencies import get_current_user_or_guest, get_current_user, require_feature
 from app.modules.currency.budget_policy import ensure_budget_is_realistic
 from app.core.constants import FeatureFlag
@@ -46,6 +47,17 @@ from app.modules.trips.schemas import (
 from app.modules.trips.display_status import in_bucket
 from app.modules.trips.presenters import trip_response, trip_responses
 from app.modules.trips.service import TripService
+
+class DayOrderRequest(BaseModel):
+    item_ids: list[uuid.UUID] = Field(..., min_length=1, max_length=100)
+
+
+class OptimisedOrderResponse(BaseModel):
+    item_ids: list[uuid.UUID]
+    before_km: float
+    after_km: float
+    changed: bool
+
 
 router = APIRouter(prefix="/trips", tags=["Trips"])
 
@@ -169,6 +181,27 @@ async def add_trip_item(
 
     item, validation = await ItineraryService(db).add_item(day=day, payload=payload, actor_id=current_user.id)
     return TripItemWriteResponse(**TripItemResponse.model_validate(item).model_dump(), validation=validation)
+
+
+@router.put("/days/{day_id}/order", response_model=list[TripItemResponse], dependencies=[Depends(require_feature(FeatureFlag.PLANNER))])
+async def reorder_day(
+    day_id: uuid.UUID,
+    payload: DayOrderRequest,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    day = await TripService(db).get_trip_day_authorized(day_id=day_id, user_id=current_user.id, require_editor=True)
+    return await ItineraryService(db).reorder_day(day=day, item_ids=payload.item_ids, actor_id=current_user.id)
+
+
+@router.get("/days/{day_id}/optimised-order", response_model=OptimisedOrderResponse, dependencies=[Depends(require_feature(FeatureFlag.PLANNER))])
+async def optimised_order(
+    day_id: uuid.UUID,
+    current_user: User = Depends(get_current_user_or_guest),
+    db: AsyncSession = Depends(get_db),
+):
+    day = await TripService(db).get_trip_day_authorized(day_id=day_id, user_id=current_user.id, require_editor=True)
+    return await ItineraryService(db).suggest_order(day=day)
 
 
 @router.patch("/items/{item_id}", response_model=TripItemWriteResponse, dependencies=[Depends(require_feature(FeatureFlag.PLANNER))])

@@ -41,6 +41,7 @@ class TripService:
             travelers=payload.travelers,
             budget_amount=payload.budget_amount,
             budget_currency=payload.budget_currency,
+            details=payload.details.model_dump() if payload.details else None,
             status=TripStatus.DRAFT,
         )
         await self.repo.create_trip(trip)

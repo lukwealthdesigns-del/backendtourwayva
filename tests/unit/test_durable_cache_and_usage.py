@@ -292,6 +292,9 @@ def test_set_rls_user_sets_the_session_variable_when_enforced(monkeypatch):
     calls = []
 
     class Db:
+        def __init__(self):
+            self.info = {}
+
         async def execute(self, statement, params=None):
             calls.append((statement, params))
 
@@ -300,13 +303,16 @@ def test_set_rls_user_sets_the_session_variable_when_enforced(monkeypatch):
     assert len(calls) == 1 and calls[0][1] == {"uid": str(user_id)}
 
 
-def test_set_rls_user_never_raises_even_if_the_database_call_fails(monkeypatch):
+def test_set_rls_user_fails_the_request_rather_than_run_unrestricted(monkeypatch):
     from app.db.rls import set_rls_user
 
     monkeypatch.setattr(settings, "RLS_ENFORCE", True)
 
     class Db:
+        info: dict = {}
+
         async def execute(self, *a, **k):
             raise ConnectionError("db down")
 
-    _run(set_rls_user(Db(), uuid.uuid4()))   # must not raise
+    with pytest.raises(ConnectionError):
+        _run(set_rls_user(Db(), uuid.uuid4()))

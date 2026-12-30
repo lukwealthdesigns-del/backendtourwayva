@@ -35,6 +35,7 @@ class AdminUserResponse(BaseModel):
     roles: list[str]
     is_super: bool
     permissions: list[str] = Field(description="Effective permissions (every catalog permission for a Super Admin)")
+    mfa_setup_required: bool = False
 
 
 class PermissionResponse(BaseModel):

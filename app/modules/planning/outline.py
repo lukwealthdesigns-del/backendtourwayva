@@ -163,6 +163,7 @@ def outline_cache_key(spec: TripSpec, preferences: dict[str, Any], language: str
         "d": spec.destination.strip().lower(), "n": spec.num_days, "t": spec.travelers > 1, "lang": language,
         "style": str(preferences.get("travel_style") or "").lower(), "pace": str(preferences.get("pace") or "").lower(),
         "interests": sorted(str(i).lower() for i in (preferences.get("interests") or [])),
+        "details": spec.details or {},
     }
     return "outline:v1:" + hashlib.sha256(json.dumps(basis, sort_keys=True).encode()).hexdigest()[:32]
 

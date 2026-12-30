@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.api.dependencies import get_client_ip, get_current_user, rate_limit, require_admin_permission
 from app.core.admin_permissions import ALL_PERMISSION_CODES
 from app.core.constants import FREE_TIER_DEFAULT_FLAGS, AuditResult, FeatureFlag, PaymentStatus, SubscriptionStatus, UserStatus
@@ -90,7 +91,9 @@ def _role_response(summary) -> RoleResponse:
 @router.get("/me", response_model=AdminUserResponse)
 async def admin_me(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """The caller's admin identity and effective permissions (for building an admin UI)."""
-    return _admin_response(await AdminService(db).my_access(current_user.id))
+    response = _admin_response(await AdminService(db).my_access(current_user.id))
+    response.mfa_setup_required = bool(settings.ADMIN_MFA_REQUIRED) and current_user.totp_enabled_at is None
+    return response
 
 
 @router.post("/admins", response_model=AdminUserResponse, status_code=status.HTTP_201_CREATED)

@@ -18,6 +18,7 @@ from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.rls import system_access
 from app.core.constants import NotificationType
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.db.models.notification import Notification, NotificationPreference
@@ -42,7 +43,11 @@ class NotificationService:
             await self.repo.create_preferences(prefs)
         return prefs
 
-    async def notify(
+    async def notify(self, *args, **kwargs):
+        async with system_access(self.db):
+            return await self._notify(*args, **kwargs)
+
+    async def _notify(
         self,
         *,
         user_id: uuid.UUID,

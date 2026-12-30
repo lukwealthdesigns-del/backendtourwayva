@@ -24,6 +24,13 @@ class AppError(Exception):
         super().__init__(message)
 
 
+class TwoFactorRequiredError(AppError):
+    """The password was right; an authenticator code is needed to finish signing in."""
+
+    status_code = 401
+    error_code = "mfa_required"
+
+
 class ValidationAppError(AppError):
     status_code = 422
     error_code = "validation_error"

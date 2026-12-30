@@ -382,7 +382,17 @@ class Settings(BaseSettings):
     CLAMAV_HOST: str = ""
     CLAMAV_PORT: int = 3310
     CLAMAV_TIMEOUT_SECONDS: int = 20
-    REQUIRE_MALWARE_SCAN: bool = False
+    # Unset = required in production, optional elsewhere. Set false explicitly to accept unscanned uploads.
+    REQUIRE_MALWARE_SCAN: Optional[bool] = None
+
+    # Bot protection (Cloudflare Turnstile). Empty = off.
+    TURNSTILE_SECRET_KEY: str = ""
+    # Error monitoring (install requirements-optional.txt). Empty = off.
+    SENTRY_DSN: str = ""
+    # Keep refresh tokens in an HttpOnly cookie for web clients that ask (see app/core/auth_cookie.py).
+    AUTH_COOKIE_ENABLED: bool = False
+    # Admins must use two-factor sign-in. Unset = yes in production.
+    ADMIN_MFA_REQUIRED: Optional[bool] = None
 
     @field_validator("ALLOWED_ATTACHMENT_MIME_TYPES", mode="before")
     @classmethod
@@ -397,6 +407,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_environment_guards(self) -> "Settings":
+        if self.REQUIRE_MALWARE_SCAN is None:
+            self.REQUIRE_MALWARE_SCAN = self.ENVIRONMENT == "production"
+        if self.ADMIN_MFA_REQUIRED is None:
+            self.ADMIN_MFA_REQUIRED = self.ENVIRONMENT == "production"
         allowed_envs = {"development", "testing", "staging", "production"}
         if self.ENVIRONMENT not in allowed_envs:
             raise ValueError(f"ENVIRONMENT must be one of {sorted(allowed_envs)}.")

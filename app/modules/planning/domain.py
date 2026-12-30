@@ -62,6 +62,7 @@ class TripSpec:
     origin: Optional[str] = None
     budget_amount: Optional[float] = None
     budget_currency: Optional[str] = None
+    details: Optional[dict] = None           # children, purpose, accessibility, further stops
 
     @property
     def num_days(self) -> int:

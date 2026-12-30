@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.rls import system_access
 from app.core.constants import InvitationStatus, UserStatus
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationAppError
 from app.db.models.collaboration import TripInvitation
@@ -142,7 +143,11 @@ class InvitationService:
         ):
             raise ConflictError("There is already a pending invitation for this person.")
 
-    async def list_for_recipient(self, *, user: User):
+    async def list_for_recipient(self, *args, **kwargs):
+        async with system_access(self.db):
+            return await self._list_for_recipient(*args, **kwargs)
+
+    async def _list_for_recipient(self, *, user: User):
         """The invitee's own pending, unexpired invitations (by @username or by email)."""
         return await self.repo.list_pending_for_recipient(
             user_id=user.id, email=user.email, now=datetime.now(timezone.utc)
@@ -169,7 +174,11 @@ class InvitationService:
         await self.db.commit()
         return invitation
 
-    async def accept(self, *, token: str, accepting_user: User) -> TripMember:
+    async def accept(self, *args, **kwargs):
+        async with system_access(self.db):
+            return await self._accept(*args, **kwargs)
+
+    async def _accept(self, *, token: str, accepting_user: User) -> TripMember:
         invitation = await self._get_valid_pending_invitation(token, accepting_user)
 
         member = await self.trip_service.add_member_from_invitation(
@@ -181,7 +190,11 @@ class InvitationService:
         await self.db.commit()
         return member
 
-    async def reject(self, *, token: str, accepting_user: User) -> TripInvitation:
+    async def reject(self, *args, **kwargs):
+        async with system_access(self.db):
+            return await self._reject(*args, **kwargs)
+
+    async def _reject(self, *, token: str, accepting_user: User) -> TripInvitation:
         invitation = await self._get_valid_pending_invitation(token, accepting_user)
         invitation.status = InvitationStatus.REJECTED
         await self.repo.save_invitation(invitation)

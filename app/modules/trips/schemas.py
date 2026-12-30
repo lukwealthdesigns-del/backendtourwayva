@@ -3,12 +3,28 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Literal, Any, Optional
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import field_validator, BaseModel, Field, field_validator, model_validator
 
 from app.core.constants import TripMemberRole, TripStatus
 from app.modules.planning.policy_rules import HARD_MAX_DAYS
+
+
+class TripDetails(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    children: int = Field(default=0, ge=0, le=49)
+    purpose: Optional[Literal["leisure", "business", "family", "honeymoon", "study", "religious", "event"]] = None
+    accessibility: list[Literal["step_free", "limited_walking", "wheelchair", "visual", "hearing"]] = Field(default_factory=list, max_length=5)
+    stops: list[str] = Field(default_factory=list, max_length=10)        # further cities, in visiting order
+    round_trip: bool = True
+
+    @field_validator("stops")
+    @classmethod
+    def clean_stops(cls, value: list[str]) -> list[str]:
+        out = [v.strip()[:120] for v in value if v and v.strip()]
+        return out
 
 
 class TripCreateRequest(BaseModel):
@@ -20,6 +36,7 @@ class TripCreateRequest(BaseModel):
     travelers: int = Field(default=1, ge=1, le=50)
     budget_amount: Optional[float] = Field(default=None, gt=0)
     budget_currency: Optional[str] = Field(default=None, min_length=3, max_length=3)
+    details: Optional[TripDetails] = None
 
     @model_validator(mode="after")
     def _dates_valid(self) -> "TripCreateRequest":
@@ -39,6 +56,7 @@ class TripUpdateRequest(BaseModel):
 
     model_config = {"extra": "forbid"}
 
+    details: Optional[TripDetails] = None
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
     origin: Optional[str] = Field(default=None, max_length=200)
     destination: Optional[str] = Field(default=None, min_length=1, max_length=200)
@@ -84,6 +102,7 @@ class TripResponse(BaseModel):
     overview: Optional[str] = None
     current_version_number: int
     created_at: datetime
+    details: Optional[dict] = None
 
     # --- Backend-authoritative status for the UI (see app/modules/trips/display_status.py) ---
     # `status` above is the raw lifecycle column; `display_status` is what the badge should show:

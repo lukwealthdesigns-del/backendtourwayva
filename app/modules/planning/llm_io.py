@@ -93,6 +93,13 @@ def build_generation_messages(
     if trip_context:     # one part of a longer trip (modules/planning/chunking.py)
         system += "\n\nLONG-TRIP RULES (this overrides any conflicting rule above):\n" + "\n".join(
             f"- {rule}" for rule in trip_context.get("rules", []))
+    details = {k: v for k, v in (spec.details or {}).items() if v}
+    if details:
+        system += (
+            "\n\nThe user message has \"trip_details\". Treat them as requirements: suit any children and the trip's purpose; "
+            "respect every accessibility need; when \"stops\" lists further cities, visit them in that order after the main "
+            "destination, with travel between cities as transport items, and finish where the journey started unless round_trip is false."
+        )
     dates = [d.isoformat() for d in expected_dates(spec)]
     context = {
         "language": language,
@@ -100,6 +107,7 @@ def build_generation_messages(
         "origin": spec.origin,
         "dates": dates,
         "travelers": spec.travelers,
+        "trip_details": details or None,
         "budget": {"amount": spec.budget_amount, "currency": spec.budget_currency} if spec.budget_amount else None,
         "preferences": {k: v for k, v in preferences.items() if v},
         "known_about_traveller": memories[:10],

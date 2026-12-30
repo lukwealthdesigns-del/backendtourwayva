@@ -30,6 +30,9 @@ from typing import Any, Iterable, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.rls import lift_rls
+from app.core.config import settings
+from app.db.models.user import User
 from app.core.admin_permissions import (
     ALL_PERMISSION_CODES,
     AdminAccess,
@@ -91,7 +94,16 @@ class AdminService:
         if not access.allows(permission):
             await self._audit_denied(admin, permission)
             raise ForbiddenError(f"Your admin roles do not include the '{permission}' permission.")
+        await self._require_two_factor(user_id)
+        await lift_rls(self.db)          # admins work across accounts
         return admin
+
+    async def _require_two_factor(self, user_id: uuid.UUID) -> None:
+        if not settings.ADMIN_MFA_REQUIRED:
+            return
+        user = await self.db.get(User, user_id)
+        if user is None or user.totp_enabled_at is None:
+            raise ForbiddenError("Turn on two-factor sign-in to use admin tools.", details={"mfa_setup_required": True})
 
     async def require_super_admin(self, user_id: uuid.UUID) -> AdminUser:
         admin = await self.get_active_admin(user_id)
@@ -100,6 +112,8 @@ class AdminService:
         if not (await self.get_access(admin)).is_super:
             await self._audit_denied(admin, "super_admin")
             raise ForbiddenError("This action requires super admin access.")
+        await self._require_two_factor(user_id)
+        await lift_rls(self.db)
         return admin
 
     async def my_access(self, user_id: uuid.UUID) -> AdminSummary:

@@ -10,6 +10,8 @@ scaffolded as the relevant modules are built out.
 """
 from __future__ import annotations
 
+import ssl
+
 from celery import Celery
 
 from app.core.config import settings
@@ -19,6 +21,11 @@ celery_app = Celery(
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
 )
+
+# Managed Redis over TLS (Upstash and similar: a rediss:// address).
+if settings.REDIS_URL.startswith("rediss://"):
+    celery_app.conf.update(broker_use_ssl={"ssl_cert_reqs": ssl.CERT_REQUIRED},
+                           redis_backend_use_ssl={"ssl_cert_reqs": ssl.CERT_REQUIRED})
 
 celery_app.conf.update(
     task_serializer="json",

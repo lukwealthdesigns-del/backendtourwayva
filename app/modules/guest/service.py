@@ -16,6 +16,7 @@ from typing import Optional
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.rls import system_access
 from app.core.config import settings
 from app.core.constants import AuthProvider, UserRole, UserStatus
 from app.core.exceptions import ForbiddenError, GuestLimitError, GuestSessionExpiredError
@@ -163,7 +164,11 @@ class GuestService:
     # ------------------------------------------------------------------
     # Claiming
     # ------------------------------------------------------------------
-    async def claim(self, *, token: Optional[str], user: User) -> ClaimResponse:
+    async def claim(self, *args, **kwargs):
+        async with system_access(self.db):
+            return await self._claim(*args, **kwargs)
+
+    async def _claim(self, *, token: Optional[str], user: User) -> ClaimResponse:
         if user.is_guest:
             raise ForbiddenError("Sign in to your account to keep this guest work.")
         session = await self._session_by_token(token, lock=True)   # row lock: two simultaneous claims run one after the other

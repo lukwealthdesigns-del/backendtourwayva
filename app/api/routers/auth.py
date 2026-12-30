@@ -11,6 +11,7 @@ import re
 from fastapi import APIRouter, Depends, Header, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bot_check import require_human
 from app.api.dependencies import get_client_ip, get_current_user, rate_limit
 from app.core.config import settings
 from app.core.rate_limit import enforce_rate_limit
@@ -58,7 +59,7 @@ def _auth_success(user: User, access: str, refresh: str) -> AuthSuccessResponse:
 
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(rate_limit(bucket="auth:signup", max_requests=5, window_seconds=3600))])
+             dependencies=[Depends(rate_limit(bucket="auth:signup", max_requests=5, window_seconds=3600)), Depends(require_human)])
 async def signup(
     payload: SignupRequest,
     db: AsyncSession = Depends(get_db),
@@ -109,7 +110,7 @@ async def resend_otp(payload: ResendOTPRequest, db: AsyncSession = Depends(get_d
 
 
 @router.post("/login", response_model=AuthSuccessResponse,
-             dependencies=[Depends(rate_limit(bucket="auth:login", max_requests=10, window_seconds=300))])
+             dependencies=[Depends(rate_limit(bucket="auth:login", max_requests=10, window_seconds=300)), Depends(require_human)])
 async def login(
     payload: LoginRequest,
     db: AsyncSession = Depends(get_db),
@@ -117,7 +118,8 @@ async def login(
     user_agent: str | None = Header(default=None),
 ):
     service = AuthService(db)
-    user = await service.login(email=payload.login_id, password=payload.password, ip_address=client_ip, user_agent=user_agent)
+    user = await service.login(email=payload.login_id, password=payload.password, ip_address=client_ip, user_agent=user_agent,
+                               totp_code=payload.totp_code)
     access, refresh = await service.start_session(user, ip_address=client_ip, user_agent=user_agent)
     return _auth_success(user, access, refresh)
 
@@ -181,7 +183,7 @@ async def change_password(
 
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED,
-             dependencies=[Depends(rate_limit(bucket="auth:forgot-password", max_requests=3, window_seconds=900))])
+             dependencies=[Depends(rate_limit(bucket="auth:forgot-password", max_requests=3, window_seconds=900)), Depends(require_human)])
 async def forgot_password(payload: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)):
     """Sends a 6-digit OTP (no link) if the account exists. Always
     returns the same generic response to avoid leaking account
@@ -224,6 +226,7 @@ async def google_sign_in(
     service = AuthService(db)
     result = await service.google_authenticate(id_token=payload.id_token, ip_address=client_ip)
     if result.user is not None:
+        await service.require_second_factor(result.user, payload.totp_code, ip_address=client_ip)
         access, refresh = await service.start_session(result.user, ip_address=client_ip, user_agent=user_agent)
         return GoogleAuthResponse(
             status="authenticated",

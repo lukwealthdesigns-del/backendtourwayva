@@ -1,34 +1,27 @@
-# Phase 0 status
+# Phase 0 status: code complete
 
-## Done
-- Backend tests pass (1,251 unit, 1 database test). Frontend tests pass (201), project checks and build pass.
-- Packages upgraded. Frontend production audit: no known vulnerabilities.
-- Hotel replacement crash, rate limiting, lockout, request size limit.
-- Charts library no longer loads for every visitor; duplicate and copy files removed; check-icons fixed.
-- Legal translations completed for the Location section (have a native speaker or lawyer review them).
-- Dark mode round buttons, splash animation, splash after 30 minutes away, smaller auth fields with
-  floating labels (text and password fields), weather search suggestions, trip step scrolling,
-  emoji pills, back button on the locked-feature page.
+Done: tests green; vulnerable packages upgraded; hotel replacement crash; rate limits and lockout; request size
+limit; malware scanning required in production; admin two-factor sign-in (optional for users); enforced content
+security policy; refresh token cookie (opt-in); row-level security fixed (opt-in); batched request log; verified
+backups; CI; cleanup; smaller main bundle; splash, forms, weather search, trip steps, dark mode, back button.
 
-## Not done yet
-- Login tokens are still in localStorage; content security policy is still report-only.
-- Row-level security, mandatory malware scanning and admin multifactor login.
-- Per-request database logging is unchanged (analytics counts depend on it; set API_USAGE_SAMPLE_RATE to reduce).
-- Main JavaScript bundle size; wider API and integration tests; staging, backups, monitoring.
-- Floating labels on phone, dropdown, money and location fields.
-- Cloudflare and Upstash setup (needs your accounts).
+Needs you (accounts or a staging server): Cloudflare, Upstash, Turnstile keys, Sentry, staging, scheduled backups,
+checking Google sign-in and maps under the enforced security policy, and switching on the cookie and row security
+options. See the backend docs/OPERATIONS.md.
 
-## Deployment notes
-- Set TRUSTED_PROXY_HOPS correctly behind a proxy, or all users share one network address.
-- Frontend needs Node 20 or newer. Backend was tested on Python 3.12.
-- Upgraded packages include major versions (FastAPI/Starlette, React Router 7, Zod 4, i18next 26): test on staging first.
-- One advisory each remains for Pillow and ecdsa (pulled in by python-jose).
+Remaining advisories with no safe change yet: python-jose (1), ecdsa (1), Pillow (1).
 
-# Phase 1 status (started)
+# Phase 1 status: built, needs staging checks
 
-Done: group expenses. Each cost can record who paid and who shares it; the trip shows who owes whom per currency.
-Deploy: run `alembic upgrade head` (adds two columns to trip_costs), then the backend, then the frontend.
-Older cost entries are treated as not shared.
+Done: group expenses; reorder and shorten route; map export and full-screen map; stop details; prices and photo
+fallback; checklists; building a trip by hand; add-to-plan types; custom sections; Explore by category; traveller
+details and further cities (passed to the AI planner); budget alerts; shared trips refresh every 15 seconds;
+shared-link page with day navigation. Also fixed: editing a trip saved but returned an error.
 
-Not done: route optimisation, drag to reorder on the map, multi-city, checklists, live group editing,
-export to Google Maps, new plan prices, and the rest of the Phase 1 list.
+Deploy: `alembic upgrade head` (0039 to 0043), then the API, then the web app.
+
+Check on staging with real keys: Explore (needs GOOGLE_MAPS_API_KEY), AI plans that use children, accessibility
+and further cities (hotel and activity search still centres on the main destination).
+
+Not done: downloadable Explore lists (Google's terms restrict exporting its data), shared saved places, and the
+new plan prices (set them in Admin with matching Paystack plans).

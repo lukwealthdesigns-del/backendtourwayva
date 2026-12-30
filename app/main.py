@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import asyncio
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -16,8 +17,10 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routers import api_v1_router
+from app.core.auth_cookie import AuthCookie
 from app.core.body_limit import UndeclaredBodyLimit
 from app.core.config import settings
+from app.services import api_usage_buffer
 from app.core.error_utils import http_error_code, sanitize_validation_errors
 from app.core.exceptions import AppError
 from app.core.logging import configure_logging, get_logger
@@ -41,8 +44,22 @@ async def lifespan(_: FastAPI):
             await sync_rbac_catalog(db)
     except Exception as exc:  # noqa: BLE001
         logger.error("rbac_sync_failed", error=str(exc))
-    yield
+    flusher = asyncio.create_task(api_usage_buffer.run_periodically())
+    try:
+        yield
+    finally:
+        flusher.cancel()
+        await api_usage_buffer.flush()
 
+
+if settings.SENTRY_DSN:
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(dsn=settings.SENTRY_DSN, environment=settings.ENVIRONMENT, send_default_pii=False,
+                        traces_sample_rate=0.0, include_local_variables=False)
+    except ImportError:
+        logger.warning("sentry_package_missing", hint="pip install -r requirements-optional.txt")
 
 app = FastAPI(
     lifespan=lifespan,
@@ -71,6 +88,7 @@ async def convert_unhandled_errors(request: Request, call_next):
         return await unhandled_exception_handler(request, exc)
 
 
+app.add_middleware(AuthCookie)
 app.add_middleware(UndeclaredBodyLimit, max_bytes=lambda: settings.MAX_REQUEST_BODY_MB * 1024 * 1024)
 
 
@@ -115,21 +133,15 @@ async def record_api_usage(request: Request, call_next):
         route = request.scope.get("route")
         logger.warning("slow_request", method=request.method, path=route.path if route is not None else request.url.path, status=response.status_code, duration_ms=round(took_ms, 1))
     if settings.API_USAGE_SAMPLE_RATE >= 1.0 or random.random() < settings.API_USAGE_SAMPLE_RATE:
-        try:
-            route = request.scope.get("route")
-            path = route.path if route is not None else request.url.path   # template, not raw path (bounded cardinality)
-            from app.db.session import AsyncSessionLocal
-            from app.repositories.provider_usage_repository import ProviderUsageRepository
-
-            user_id = getattr(request.state, "user_id", None)   # set by get_current_user
-            async with AsyncSessionLocal() as db:
-                await ProviderUsageRepository(db).record_api_call(
-                    user_id=user_id, method=request.method, path=path, status_code=response.status_code,
-                    duration_ms=round((time.monotonic() - started) * 1000, 1),
-                )
-                await db.commit()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("api_usage_record_failed", error=str(exc))
+        route = request.scope.get("route")
+        path = route.path if route is not None else request.url.path   # template, not raw path (bounded cardinality)
+        full = api_usage_buffer.add(
+            user_id=getattr(request.state, "user_id", None),          # set by get_current_user
+            method=request.method, path=path, status_code=response.status_code,
+            duration_ms=round((time.monotonic() - started) * 1000, 1),
+        )
+        if full:
+            await api_usage_buffer.flush()
     return response
 
 
