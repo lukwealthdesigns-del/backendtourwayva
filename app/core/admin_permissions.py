@@ -55,6 +55,7 @@ PERMISSION_CATALOG: tuple[PermissionDef, ...] = (
     PermissionDef("content:view", "View any user's moments, photos, videos, trips and Companion threads (every read is audit-logged)"),
     PermissionDef("content:moderate", "Remove or restore any moment or comment, and flag the author"),
     PermissionDef("plans:manage", "Manage plans, trials and per-user feature overrides"),
+    PermissionDef("business:review", "Verify, reject and suspend supplier businesses"),
     PermissionDef("payments:view", "View payments and revenue"),
     PermissionDef("payments:refund", "Issue refunds for verified payments"),
     PermissionDef("flags:manage", "Switch features on/off globally (kill switch, open to all)"),
@@ -74,7 +75,7 @@ SYSTEM_ROLES: tuple[SystemRoleDef, ...] = (
     SystemRoleDef(AdminRole.SUPER_ADMIN.value, "Full access, including managing admins and roles", is_super=True),
     SystemRoleDef(AdminRole.ADMIN.value, "General administrator", frozenset({
         "users:view", "users:block", "users:edit", "users:delete", "users:manage_sessions", "messaging:send", "broadcast:send",
-        "audit:view", "analytics:view", "content:manage", "content:view", "content:moderate", "moderation:manage", "plans:manage", "payments:view", "flags:manage",
+        "audit:view", "analytics:view", "content:manage", "content:view", "content:moderate", "moderation:manage", "plans:manage", "payments:view", "flags:manage", "business:review",
     })),
     SystemRoleDef(AdminRole.SUPPORT_ADMIN.value, "Customer support",
                   frozenset({"users:view", "users:block", "users:manage_sessions", "messaging:send"})),

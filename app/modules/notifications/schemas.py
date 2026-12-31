@@ -26,6 +26,10 @@ class NotificationPreferencesResponse(BaseModel):
     email_enabled: bool
     in_app_enabled: bool
     push_enabled: bool = True
+    quiet_start: Optional[int] = None
+    quiet_end: Optional[int] = None
+    timezone: Optional[str] = None
+    marketing_consent: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -34,6 +38,11 @@ class NotificationPreferencesUpdateRequest(BaseModel):
     email_enabled: bool
     in_app_enabled: bool
     push_enabled: bool = True
+    # Left out = unchanged.
+    quiet_start: Optional[int] = Field(default=None, ge=0, le=23)
+    quiet_end: Optional[int] = Field(default=None, ge=0, le=23)
+    timezone: Optional[str] = Field(default=None, max_length=64)
+    marketing_consent: Optional[bool] = None
 
 
 class PushConfigResponse(BaseModel):

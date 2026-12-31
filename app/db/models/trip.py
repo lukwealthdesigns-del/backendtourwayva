@@ -222,6 +222,16 @@ class TripSection(UUIDPKMixin, TimestampMixin, Base):
     image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
 
+class TripAlert(UUIDPKMixin, TimestampMixin, Base):
+    """An alert already sent, so the same delay or storm is not announced again."""
+
+    __tablename__ = "trip_alerts"
+    __table_args__ = (UniqueConstraint("trip_id", "key", name="uq_trip_alert_key"),)
+
+    trip_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True)
+    key: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
 class TripRoute(UUIDPKMixin, TimestampMixin, Base):
     """Cached route calculation between two trip items (Master
     Blueprint's trip_routes table) — populated on demand by calling

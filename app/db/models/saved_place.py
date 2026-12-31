@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from sqlalchemy import Enum, Float, ForeignKey, String, Text
+from sqlalchemy import Boolean, Enum, Float, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -47,6 +47,9 @@ class SavedPlace(UUIDPKMixin, TimestampMixin, Base):
     trip_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("trips.id", ondelete="SET NULL"), nullable=True
     )
+
+    # Shown to everyone on the trip. Off unless the owner chose to share it.
+    shared_with_trip: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<SavedPlace id={self.id} name={self.name}>"

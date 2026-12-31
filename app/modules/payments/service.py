@@ -401,9 +401,30 @@ class PaymentService:
             await self.db.commit()  # keep the de-dup record
             return "ignored"
 
-        result = await handler(data)
+        result = await self._booking_webhook(event_type, data)
+        if result is None:
+            result = await handler(data)
         await self.db.commit()
         return result
+
+    async def _booking_webhook(self, event_type: str, data: dict[str, Any]) -> Optional[str]:
+        """Events about marketplace bookings (reference starts "bk_"); None for everything else."""
+        from app.modules.business.payments import PREFIX, BookingPayments
+
+        nested = data.get("transaction") if isinstance(data.get("transaction"), dict) else {}
+        reference = str(data.get("transaction_reference") or nested.get("reference") or data.get("reference") or "")
+        if not reference.startswith(PREFIX):
+            return None
+        bookings = BookingPayments(self.db, self.provider)
+        if event_type == "charge.success":
+            return await bookings.apply(parse_transaction(data))
+        if event_type == "refund.processed":
+            return await bookings.refunded(reference)
+        if event_type == "refund.failed":
+            return await bookings.set_status(reference, "refund_due")
+        if event_type == "charge.dispute.create":
+            return await bookings.set_status(reference, "disputed")
+        return "ignored"
 
     async def _on_charge_success(self, data: dict[str, Any]) -> str:
         transaction = parse_transaction(data)

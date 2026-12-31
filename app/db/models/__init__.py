@@ -92,3 +92,5 @@ __all__ = [
     "Attachment", "VisitedDestination", "VisitedPlace",
     "DiscoverySearch", "DiscoveryResult",
 ]
+from app.db.models import business  # noqa: F401
+from app.db.models import transport  # noqa: F401

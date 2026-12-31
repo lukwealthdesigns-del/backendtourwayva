@@ -19,6 +19,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.rls import system_access
+from app.modules.notifications.quiet import is_quiet
 from app.core.constants import NotificationType
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.db.models.notification import Notification, NotificationPreference
@@ -27,6 +28,10 @@ from app.providers.email.interface import EmailProvider
 from app.repositories.notification_repository import NotificationRepository
 from app.repositories.user_repository import UserRepository
 from app.utils.html import paragraphs_html
+
+
+def _quiet(prefs) -> bool:
+    return is_quiet(getattr(prefs, "quiet_start", None), getattr(prefs, "quiet_end", None), getattr(prefs, "timezone", None))
 
 
 class NotificationService:
@@ -86,7 +91,7 @@ class NotificationService:
                 "title": title, "body": body, "link": link,
             })
             # ...and as a banner on the devices that turned notifications on, even with the app closed (never raises).
-            if getattr(prefs, "push_enabled", True):
+            if getattr(prefs, "push_enabled", True) and not _quiet(prefs):
                 from app.services.web_push_service import send_to_user
 
                 await send_to_user(
@@ -98,7 +103,7 @@ class NotificationService:
     async def push_banner(self, user_id: uuid.UUID, notification_type: NotificationType, title: str, body: str, link: Optional[str] = None) -> None:
         """Send ONLY the banner (no new in-app row): used when an existing grouped notification was updated, so the person still gets a banner each time."""
         prefs = await self._get_or_create_preferences(user_id)
-        if not getattr(prefs, "push_enabled", True):
+        if not getattr(prefs, "push_enabled", True) or _quiet(prefs):
             return
         from app.services.web_push_service import send_to_user
 
@@ -173,12 +178,15 @@ class NotificationService:
         return prefs
 
     async def update_preferences(
-        self, *, user_id: uuid.UUID, email_enabled: bool, in_app_enabled: bool, push_enabled: bool = True
+        self, *, user_id: uuid.UUID, email_enabled: bool, in_app_enabled: bool, push_enabled: bool = True,
+        extra: Optional[dict] = None,
     ) -> NotificationPreference:
         prefs = await self._get_or_create_preferences(user_id)
         prefs.email_enabled = email_enabled
         prefs.in_app_enabled = in_app_enabled
         prefs.push_enabled = push_enabled
+        for key, value in (extra or {}).items():
+            setattr(prefs, key, value)
         await self.repo.save_preferences(prefs)
         await self.db.commit()
         return prefs

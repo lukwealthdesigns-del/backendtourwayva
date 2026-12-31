@@ -135,6 +135,7 @@ async def update_preferences(
     db: AsyncSession = Depends(get_db),
 ):
     prefs = await NotificationService(db).update_preferences(
-        user_id=current_user.id, email_enabled=payload.email_enabled, in_app_enabled=payload.in_app_enabled, push_enabled=payload.push_enabled,
+        user_id=current_user.id, email_enabled=payload.email_enabled, in_app_enabled=payload.in_app_enabled, push_enabled=payload.push_enabled, extra={k: v for k, v in payload.model_dump(exclude_unset=True).items()
+                       if k in ("quiet_start", "quiet_end", "timezone", "marketing_consent") and (v is not None or k.startswith("quiet"))},
     )
     return NotificationPreferencesResponse.model_validate(prefs)

@@ -15,6 +15,8 @@ attempt when given a db session.
 """
 from __future__ import annotations
 
+from sqlalchemy import Integer
+
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -57,6 +59,11 @@ class NotificationPreference(UUIDPKMixin, TimestampMixin, Base):
     in_app_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Banner notifications on this person's devices (only sent to devices that have turned notifications on).
     push_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    # No banners between these hours in the person's own time zone. Both NULL = off.
+    quiet_start: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    quiet_end: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    timezone: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
 
 
 class EmailLog(UUIDPKMixin, TimestampMixin, Base):

@@ -7,6 +7,11 @@ from app.api.routers.two_factor import router as two_factor_router
 from app.api.routers.trip_checklist import router as trip_checklist_router
 from app.api.routers.trip_sections import router as trip_sections_router
 from app.api.routers.explore import router as explore_router
+from app.api.routers.trip_places import router as trip_places_router
+from app.api.routers.trip_os import router as trip_os_router
+from app.api.routers.transport import router as transport_router
+from app.api.routers.marketplace import admin_router as market_admin_router, router as market_router
+from app.api.routers.business import admin_router as business_admin_router, bookings_router, public_router as storefront_router, router as business_router
 from app.api.routers.attachments import router as attachments_router
 from app.api.routers.auth import router as auth_router
 from app.api.routers.collaboration import router as collaboration_router
@@ -100,6 +105,11 @@ api_v1_router.include_router(two_factor_router)
 api_v1_router.include_router(trip_checklist_router)
 api_v1_router.include_router(trip_sections_router)
 api_v1_router.include_router(explore_router)
+api_v1_router.include_router(trip_places_router)
+api_v1_router.include_router(trip_os_router)
+api_v1_router.include_router(transport_router)
+for _router in (business_router, storefront_router, bookings_router, business_admin_router, market_router, market_admin_router):
+    api_v1_router.include_router(_router)
 
 # --- Phase 8: Notifications, Security, Analytics ---
 api_v1_router.include_router(notifications_router)
