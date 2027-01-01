@@ -94,3 +94,4 @@ __all__ = [
 ]
 from app.db.models import business  # noqa: F401
 from app.db.models import transport  # noqa: F401
+from app.db.models import guide  # noqa: F401

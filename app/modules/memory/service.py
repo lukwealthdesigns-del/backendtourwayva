@@ -21,6 +21,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.memory.sensitivity import is_sensitive
 from app.core.constants import MemorySource
 from app.core.exceptions import NotFoundError
 from app.db.models.memory import UserMemory
@@ -50,7 +51,9 @@ class MemoryService:
         match against the user's current enabled memories) - a
         simple but real dedupe pass so a recurring topic doesn't
         spam the same fact into the list turn after turn. Returns
-        None (and stores nothing) when skipped as a duplicate."""
+        None (and stores nothing) when skipped as a duplicate or sensitive."""
+        if is_sensitive(content):
+            return None
         existing = await self.repo.list_for_user(user_id, enabled_only=True)
         normalized_new = content.strip().lower()
         for memory in existing:

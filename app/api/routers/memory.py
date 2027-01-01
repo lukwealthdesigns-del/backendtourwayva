@@ -6,6 +6,10 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pydantic import BaseModel
+from sqlalchemy import delete
+
+from app.db.models.memory import UserMemory
 from app.api.dependencies import get_current_user, require_feature
 from app.core.constants import FeatureFlag
 from app.db.models.user import User
@@ -33,6 +37,28 @@ async def list_memories(
 ):
     memories = await MemoryService(db).list_for_user(current_user.id)
     return [MemoryResponse.model_validate(m) for m in memories]
+
+
+class LearningSetting(BaseModel):
+    learning: bool
+
+
+@router.get("/settings", response_model=LearningSetting)
+async def learning_setting(current_user: User = Depends(get_current_user)):
+    return LearningSetting(learning=current_user.companion_learning)
+
+
+@router.put("/settings", response_model=LearningSetting)
+async def set_learning(payload: LearningSetting, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    current_user.companion_learning = payload.learning
+    await db.commit()
+    return payload
+
+
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+async def forget_everything(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await db.execute(delete(UserMemory).where(UserMemory.user_id == current_user.id))
+    await db.commit()
 
 
 @router.patch("/{memory_id}", response_model=MemoryResponse)

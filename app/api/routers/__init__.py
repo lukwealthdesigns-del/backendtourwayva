@@ -10,6 +10,7 @@ from app.api.routers.explore import router as explore_router
 from app.api.routers.trip_places import router as trip_places_router
 from app.api.routers.trip_os import router as trip_os_router
 from app.api.routers.transport import router as transport_router
+from app.api.routers.guides import admin_router as guides_admin_router, router as guides_router
 from app.api.routers.marketplace import admin_router as market_admin_router, router as market_router
 from app.api.routers.business import admin_router as business_admin_router, bookings_router, public_router as storefront_router, router as business_router
 from app.api.routers.attachments import router as attachments_router
@@ -108,6 +109,8 @@ api_v1_router.include_router(explore_router)
 api_v1_router.include_router(trip_places_router)
 api_v1_router.include_router(trip_os_router)
 api_v1_router.include_router(transport_router)
+api_v1_router.include_router(guides_router)
+api_v1_router.include_router(guides_admin_router)
 for _router in (business_router, storefront_router, bookings_router, business_admin_router, market_router, market_admin_router):
     api_v1_router.include_router(_router)
 

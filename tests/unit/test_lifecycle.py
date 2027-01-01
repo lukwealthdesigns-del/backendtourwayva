@@ -347,7 +347,7 @@ def test_every_scheduled_task_exists():
 
     source = (WORKERS / "maintenance_tasks.py").read_text()
     scheduled = set(re.findall(r'"task":\s*"([\w.]+)"', source))
-    assert len(scheduled) == 8, scheduled
+    assert len(scheduled) == 9, scheduled
     assert scheduled <= _registered_task_names()
 
 

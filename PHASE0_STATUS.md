@@ -82,3 +82,27 @@ separately with no missed-connection protection; departure times use the server 
 (set the server's timezone to the pilot country's); no seat-number selection; price alerts, live disruption
 feeds and map routing are not built. Airport transfers, car rental and private drivers can be sold as ordinary
 transport listings. Screens are English only.
+
+# Phase 6 status: core built, needs testing with the live AI
+
+Done: the Companion can search the marketplace and journeys and prepare a booking card that is sent only when
+the person approves it; learning switch, download and delete-all for memory; sensitive details are not learned
+automatically; dates shown on memories. Deploy: `alembic upgrade head` (0049), API, web.
+
+Test with the real AI model: that it searches before suggesting, passes listing ids exactly and never says a
+booking is made before approval.
+
+Not done: new voice or Nigerian-language work (existing voice and language support is unchanged), a dedicated
+group-planning mode, translation and cultural guidance features, new safety monitoring.
+
+# Phase 7 status: guides built; creator features not started
+
+Done: Moments tabs Following / For you / Guides; guide composer (camera, gallery, summary, tips, food, places),
+categories, search, popular sort, likes, views, follow, report, delete; safety check before publishing with retry
+every 10 minutes; admin queue for held guides; "Post a guide" on the create screen; home carousel.
+Deploy: `alembic upgrade head` (0050), API, web, restart Celery worker and beat.
+Needs Cloudinary and the moderation key (without it guides stay "being checked").
+
+Not done: choosing a bookable listing in the composer (the API accepts one), creator profiles, paid guides,
+affiliate tracking and earnings, travel groups and communities, private profiles and follow requests, mute,
+mentions, saves and reactions, stories, new feed ranking.

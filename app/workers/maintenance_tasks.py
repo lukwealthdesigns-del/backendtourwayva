@@ -27,6 +27,7 @@ BEAT_SCHEDULE = {
     "payments-reconcile": {"task": "payments.reconcile", "schedule": crontab(minute="*/10")},
     "retention-daily": {"task": "maintenance.retention", "schedule": crontab(hour=3, minute=15)},
     "daily-metrics": {"task": "analytics.daily_metrics", "schedule": crontab(hour=0, minute=40)},
+    "guides-sweep": {"task": "guides.sweep_pending", "schedule": crontab(minute="*/10")},
     "trip-alerts": {"task": "trips.alerts", "schedule": crontab(hour="*/3", minute=45)},
     "currency-warm": {"task": "cache.warm_currency", "schedule": crontab(hour="*/6", minute=25)},
     "guest-cleanup": {"task": "guest.cleanup", "schedule": crontab(minute="*/30")},
@@ -60,6 +61,17 @@ def lifecycle_task() -> Any:
             return await LifecycleService(db).run()
 
     return _run("lifecycle", 1800, job)
+
+
+@celery_app.task(name="guides.sweep_pending", ignore_result=True)
+def sweep_guides_task() -> Any:
+    async def job():
+        from app.modules.guides.service import sweep_pending
+
+        async with AsyncSessionLocal() as db:
+            return {"published": await sweep_pending(db)}
+
+    return _run("guides-sweep", 600, job)
 
 
 @celery_app.task(name="trips.alerts", ignore_result=True)

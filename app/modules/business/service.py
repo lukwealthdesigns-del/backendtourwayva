@@ -125,8 +125,9 @@ class BusinessService:
             query = query.where(Booking.id != exclude)
         return [tuple(r) for r in (await self.db.execute(query)).all()]
 
-    async def request_booking(self, customer: User, payload: BookingRequest) -> Booking:
-        listing = await self.db.get(Listing, payload.listing_id, with_for_update=True)
+    async def quote(self, payload: BookingRequest, *, lock: bool = False):
+        """Every check a request must pass, and its price. Changes nothing."""
+        listing = await self.db.get(Listing, payload.listing_id, with_for_update=lock)
         business = await self.db.get(Business, listing.business_id) if listing else None
         if listing is None or business is None or business.status != "approved" or not listing.active:
             raise NotFoundError("This is not available to book.")
@@ -152,13 +153,17 @@ class BusinessService:
                 raise ValidationAppError("That departure has already left today.")
             if payload.guests != payload.units:
                 raise ValidationAppError("Book one seat for each passenger.")
+        total = rules.total_minor(price_minor=listing.price_minor, price_unit=listing.price_unit,
+                                  start=start, end=end, guests=payload.guests, units=payload.units)
+        return listing, business, departure, start, end, total
+
+    async def request_booking(self, customer: User, payload: BookingRequest) -> Booking:
+        listing, business, departure, start, end, total = await self.quote(payload, lock=True)
         waiting = await self.db.scalar(select(func.count()).select_from(Booking).where(
             Booking.customer_id == customer.id, Booking.status == "pending_availability"))
         if waiting >= 20:
             raise ValidationAppError("You have many requests waiting for an answer. Cancel some first.")
 
-        total = rules.total_minor(price_minor=listing.price_minor, price_unit=listing.price_unit,
-                                  start=start, end=end, guests=payload.guests, units=payload.units)
         bps = rules.COMMISSION_BPS[business.kind]
         booking = Booking(
             reference="TW-" + secrets.token_hex(5).upper(), listing_id=listing.id, business_id=business.id,

@@ -184,7 +184,7 @@ class CompanionService:
         answers NULL). Only trip ids and photo records are ever stored; no free text from the model."""
         if not collected:
             return None
-        meta = {k: collected[k] for k in ("trip_ids", "images") if collected.get(k)}
+        meta = {k: collected[k] for k in ("trip_ids", "images", "bookings") if collected.get(k)}
         return meta or None
 
     # ------------------------------------------------------------------
@@ -321,7 +321,7 @@ class CompanionService:
 
         try:
             extracted = None
-            if await self._has_feature(user, FeatureFlag.MEMORY):     # no plan feature => nothing is remembered
+            if getattr(user, "companion_learning", True) is not False and await self._has_feature(user, FeatureFlag.MEMORY):     # no feature, or switched off => nothing is remembered
                 extracted = await maybe_extract_memory(user_message=content, assistant_reply=reply, llm=self.llm)
             if extracted:
                 await self.memory_service.create_extracted(

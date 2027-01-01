@@ -35,6 +35,7 @@ honest about rather than paper over (see companion/service.py).
 """
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
@@ -70,7 +71,7 @@ class ToolExecutionContext:
     llm: Any = None   # injected LLMProvider for tools that call the model (revisions); None => default provider
     # Filled in by tools while a reply is produced, then stored on the assistant message as `meta`: the trips the
     # answer drew on (the app shows cards for the ones the reply mentions) and photos to display with it.
-    collected: dict = field(default_factory=lambda: {"trip_ids": [], "images": []})
+    collected: dict = field(default_factory=lambda: {"trip_ids": [], "images": [], "bookings": []})
 
     def note_trip(self, trip_id: Any) -> None:
         tid = str(trip_id)
@@ -81,6 +82,12 @@ class ToolExecutionContext:
 # --- OpenAI function-calling tool schemas ---
 
 TOOL_SCHEMAS: list[dict] = [
+    {"type": "function", "function": {"name": 'search_marketplace', "description": 'Search stays, tours and services that verified businesses on TourWayva offer, with real prices. Use before suggesting anything bookable.',
+        "parameters": {"type": "object", "properties": {'query': {'type': 'string'}, 'city': {'type': 'string'}, 'kind': {'type': 'string', 'enum': ['stay', 'tours', 'transport', 'dining', 'other']}, 'date': {'type': 'string', 'description': 'YYYY-MM-DD'}, 'guests': {'type': 'integer'}}, "required": []}}},
+    {"type": "function", "function": {"name": 'search_journeys', "description": 'Find scheduled buses and other transport between two cities on TourWayva, including connections.',
+        "parameters": {"type": "object", "properties": {'origin': {'type': 'string'}, 'destination': {'type': 'string'}, 'date': {'type': 'string', 'description': 'YYYY-MM-DD'}, 'passengers': {'type': 'integer'}}, "required": ['origin', 'destination', 'date']}}},
+    {"type": "function", "function": {"name": 'prepare_booking', "description": 'Prepare a booking for the user to APPROVE. It sends nothing: the app shows a card with an approve button. Use listing_id exactly as a search returned it. Never say a booking was made.',
+        "parameters": {"type": "object", "properties": {'listing_id': {'type': 'string'}, 'start_date': {'type': 'string', 'description': 'YYYY-MM-DD'}, 'end_date': {'type': 'string', 'description': 'check-out, only for nightly stays'}, 'guests': {'type': 'integer'}, 'units': {'type': 'integer'}}, "required": ['listing_id', 'start_date', 'guests']}}},
     {
         "type": "function",
         "function": {
@@ -1004,7 +1011,50 @@ async def _show_place_photos(args: dict, ctx: ToolExecutionContext) -> dict:
     }
 
 
+async def _search_marketplace(args: dict, ctx: ToolExecutionContext) -> dict:
+    from app.api.routers.marketplace import search
+
+    kind = args.get("kind") if args.get("kind") in ("stay", "tours", "transport", "dining", "other") else None
+    found = await search(q=str(args.get("query") or "")[:120] or None, city=str(args.get("city") or "")[:120] or None, kind=kind,
+                         max_price=None, on=_parse_date(args.get("date"), "date"), guests=max(1, min(int(args.get("guests") or 1), 500)),
+                         sort="rating", db=ctx.db)
+    return {"results": [{**r, "listing_id": str(r["listing_id"]), "price": r["price_minor"] / 100} for r in found["results"][:10]]}
+
+
+async def _search_journeys(args: dict, ctx: ToolExecutionContext) -> dict:
+    from app.api.routers.transport import search_journeys
+
+    day = _parse_date(args.get("date"), "date")
+    if day is None:
+        raise AppError("date is required.")
+    found = await search_journeys(origin=str(args.get("origin", "")), destination=str(args.get("destination", "")), on=day,
+                                  passengers=max(1, min(int(args.get("passengers") or 1), 50)), sort="earliest", db=ctx.db)
+    return json.loads(json.dumps({"journeys": found["journeys"][:6]}, default=str))
+
+
+async def _prepare_booking(args: dict, ctx: ToolExecutionContext) -> dict:
+    from app.modules.business.schemas import BookingRequest
+    from app.modules.business.service import BusinessService
+
+    try:
+        request = BookingRequest(listing_id=_parse_uuid(args.get("listing_id"), "listing_id"), start_date=_parse_date(args.get("start_date"), "start_date"),
+                                 end_date=_parse_date(args.get("end_date"), "end_date"), guests=int(args.get("guests") or 1),
+                                 units=int(args.get("units") or 0) or 1)
+    except (TypeError, ValueError) as exc:
+        raise AppError("Those booking details are not complete or valid.") from exc
+    listing, business, departure, start, end, total = await BusinessService(ctx.db).quote(request)
+    card = {"listing_id": str(listing.id), "title": listing.title, "business": business.name, "slug": business.slug,
+            "start_date": start.isoformat(), "end_date": end.isoformat() if listing.price_unit == "night" else None,
+            "guests": request.guests, "units": request.units, "total_minor": total, "currency": listing.currency}
+    if len(ctx.collected["bookings"]) < 4:
+        ctx.collected["bookings"].append(card)
+    return {"prepared": card, "note": "Nothing has been sent. The user sees a card and must approve it. Do not say it is booked."}
+
+
 _HANDLERS = {
+    "search_marketplace": _search_marketplace,
+    "search_journeys": _search_journeys,
+    "prepare_booking": _prepare_booking,
     "show_place_photos": _show_place_photos,
     "get_trip_history": _get_trip_history,
     "get_my_profile": _get_my_profile,

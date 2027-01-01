@@ -87,6 +87,8 @@ class User(UUIDPKMixin, TimestampMixin, Base):
     totp_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     totp_last_step: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     totp_recovery_codes: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    # The Companion may learn preferences from conversations only while this is on.
+    companion_learning: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
 
     # --- Guest mode ---
     # A guest is a real, inactive-for-login user row created for one guest session so every existing service, ownership

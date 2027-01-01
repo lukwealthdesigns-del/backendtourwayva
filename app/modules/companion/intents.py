@@ -47,6 +47,7 @@ INTENT_FEATURE: dict[Intent, FeatureFlag] = {
 _READ_ONLY_GENERAL = (
     "search_travel_knowledge", "search_places", "geocode", "get_weather", "convert_currency",
     "get_my_memories", "calculate_route", "get_saved_places", "show_place_photos", "find_traveler_moments",
+    "search_marketplace", "search_journeys", "prepare_booking",
 )
 
 # Tools each intent may use. A tool the model asks for that is not listed is
@@ -58,19 +59,19 @@ INTENT_TOOLS: dict[Intent, tuple[str, ...]] = {
                         "search_travel_knowledge", "get_my_memories", "calculate_route", "show_place_photos"),
     Intent.ITINERARY_EDIT: ("get_trip", "get_trip_itinerary", "propose_add_trip_item", "propose_update_trip_item",
                             "propose_delete_trip_item", "propose_itinerary_revision", "create_trip_version",
-                            "search_activities", "search_places", "search_hotels", "geocode",
+                            "search_activities", "search_places", "search_hotels", "geocode", "search_marketplace", "search_journeys", "prepare_booking",
                             "get_saved_places", "save_place", "replace_hotel", "add_flight_to_trip", "show_place_photos"),
     Intent.HOTEL_SEARCH: ("search_hotels", "get_trip", "geocode", "convert_currency", "get_my_memories",
-                          "calculate_route", "save_place", "show_place_photos"),
+                          "calculate_route", "save_place", "show_place_photos", "search_marketplace", "search_journeys", "prepare_booking"),
     Intent.FLIGHT_SEARCH: ("search_flights", "get_flight_status", "get_trip", "convert_currency", "get_my_memories", "add_flight_to_trip"),
     Intent.ACTIVITY_SEARCH: ("search_activities", "search_places", "get_trip", "geocode", "get_weather",
                              "get_my_memories", "search_travel_knowledge", "calculate_route", "save_place", "show_place_photos",
-                             "find_traveler_moments"),
+                             "find_traveler_moments", "search_marketplace", "search_journeys", "prepare_booking"),
     Intent.WEATHER_QUERY: ("get_weather", "geocode", "get_trip"),
     Intent.CURRENCY_QUERY: ("convert_currency",),
     Intent.TRAVEL_HISTORY: ("get_trip_history", "get_my_memories", "get_saved_places", "show_place_photos"),
     Intent.DISCOVERY: ("search_destinations", "search_travel_knowledge", "convert_currency", "get_weather",
-                       "get_my_memories", "get_my_profile", "save_place", "show_place_photos", "find_traveler_moments"),
+                       "get_my_memories", "get_my_profile", "save_place", "show_place_photos", "find_traveler_moments", "search_marketplace", "search_journeys", "prepare_booking"),
     Intent.ACCOUNT_QUERY: ("get_my_profile", "get_my_memories"),
     Intent.UNKNOWN: _READ_ONLY_GENERAL + ("get_trip", "get_trip_itinerary", "get_my_profile"),  # save_place excluded when unsure
 }
